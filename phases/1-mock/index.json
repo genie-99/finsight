@@ -75,9 +75,10 @@
     {
       "step": 10,
       "name": "preview-deploy",
-      "status": "blocked",
-      "blocked_reason": "터미널에서 `npx vercel login`을 실행해 주세요.",
-      "blocked_at": "2026-12-08T19:03:44+0900"
+      "status": "completed",
+      "completed_at": "2026-12-08T19:13:06+0900",
+      "summary": "운영 주소의 준비 화면과 미리보기 배포의 READY 상태를 확인했다. 미리보기 익명 요청은 Vercel 로그인으로 이동한다."
     }
-  ]
+  ],
+  "completed_at": "2026-12-08T19:13:06+0900"
 }

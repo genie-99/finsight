@@ -2,8 +2,8 @@
   "phases": [
     {
       "dir": "1-mock",
-      "status": "blocked",
-      "blocked_at": "2026-12-08T19:03:44+0900"
+      "status": "completed",
+      "completed_at": "2026-12-08T19:13:06+0900"
     }
   ]
 }
