@@ -67,7 +67,7 @@ async function parseWorkbook(data: Uint8Array | string): Promise<Table> {
   }
   function readRows(sheet: WorkSheet) {
     // !ref는 서식만 있는 먼 셀까지 포함한다. 값이 실제로 있는 셀만 방문한다.
-    const cellsByRow = new Map<number, string[]>();
+    const cellsByRow = new Map<number, SheetRow>();
     for (const address of Object.keys(sheet)) {
       if (address.startsWith("!")) continue;
       const cell = sheet[address];
@@ -77,12 +77,14 @@ async function parseWorkbook(data: Uint8Array | string): Promise<Table> {
       const { r, c } = XLSX.utils.decode_cell(address);
       let row = cellsByRow.get(r);
       if (!row) {
-        row = [];
+        row = { number: r + 1, cells: [] };
         cellsByRow.set(r, row);
       }
-      row[c] = value;
+      row.cells[c] = value;
+      if (cell.t === "n") (row.numeric ??= new Set()).add(c);
+      if (cell.t === "e") (row.invalid ??= new Set()).add(c);
     }
-    return [...cellsByRow].sort(([a], [b]) => a - b).map(([r, cells]) => ({ number: r + 1, cells }));
+    return [...cellsByRow.values()].sort((a, b) => a.number - b.number);
   }
   let fallback: Table | undefined;
   for (const name of workbook.SheetNames) {
