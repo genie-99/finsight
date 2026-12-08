@@ -9,6 +9,7 @@ export interface SheetRow {
   cells: string[];
   numeric?: Set<number>;
   invalid?: Set<number>;
+  ambiguousLayout?: boolean;
 }
 
 export const HEADER_SEARCH_ROWS = 50;

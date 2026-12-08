@@ -20,6 +20,7 @@ it.each(["/", "/sample", "/settings", "/privacy", "/terms", "/upload"])("%sì— ë
   const request = () => new NextRequest("https://fixture.test" + path);
   const first = await proxy(request());
   const policy = first.headers.get("content-security-policy");
+  expect(policy).toContain("worker-src 'self'");
   expect(policy).toMatch(/script-src [^;]*'nonce-[A-Za-z0-9+/=_-]+'/);
   expect(policy).not.toMatch(/script-src [^;]*'unsafe-inline'/);
   expect(first.headers.get("x-middleware-request-content-security-policy")).toBe(policy);

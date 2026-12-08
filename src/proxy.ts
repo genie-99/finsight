@@ -22,7 +22,7 @@ export async function proxy(request: NextRequest) {
   const policy = [
     "default-src 'self'", "frame-ancestors 'none'", "object-src 'none'", "base-uri 'none'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
-    "style-src 'self' 'unsafe-inline'", "img-src 'self' data:",
+    "worker-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data:",
     dev ? "connect-src 'self' ws: wss:" : "connect-src 'self'",
   ].join("; ");
   const headers = new Headers(request.headers);

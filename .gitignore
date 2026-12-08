@@ -2,6 +2,8 @@ node_modules/
 .env*
 !.env.example
 *.[cC][sS][vV]
+*.[pP][dD][fF]
+public/pdfjs/
 *.[xX][lL][sS]
 *.[xX][lL][sS][xX]
 .vercel

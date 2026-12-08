@@ -2,6 +2,9 @@
 **/.env*
 *.[cC][sS][vV]
 **/*.[cC][sS][vV]
+*.[pP][dD][fF]
+**/*.[pP][dD][fF]
+public/pdfjs/
 *.[xX][lL][sS]
 **/*.[xX][lL][sS]
 *.[xX][lL][sS][xX]
@@ -13,7 +16,8 @@
 .codex/
 .agents/
 .pytest_cache/
-scripts/
+scripts/*
+!scripts/prepare-pdf-assets.mjs
 docs/
 phases/
 node_modules/

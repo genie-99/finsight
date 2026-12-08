@@ -1,0 +1,12 @@
+{
+  "project": "Finsight",
+  "phase": "6-pdf",
+  "steps": [
+    {
+      "step": 0,
+      "name": "pdf-statements",
+      "status": "in_progress",
+      "started_at": "2026-12-08T22:11:47+0900"
+    }
+  ]
+}

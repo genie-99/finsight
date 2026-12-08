@@ -7,7 +7,7 @@ export const LIMIT_MESSAGE = "파일은 10MB, 거래는 5,000건까지 읽을 �
 const EMPTY = "거래 열을 찾지 못했어요. 날짜, 가맹점, 원화 금액 열이 있는 명세서를 확인해 주세요.";
 const ACCOUNT = "지금은 카드 명세서만 분석할 수 있어요.";
 
-interface Table {
+export interface Table {
   rows: SheetRow[];
   header: Header;
   excel1904?: boolean;
@@ -100,10 +100,21 @@ async function parseWorkbook(data: Uint8Array | string): Promise<Table> {
   return fallback;
 }
 
-export async function readTable(bytes: Uint8Array, filename: string): Promise<Table> {
+export class PdfPasswordError extends Error {
+  override name = "PdfPasswordError";
+}
+
+export async function readTable(bytes: Uint8Array, filename: string, password?: string): Promise<Table> {
   if (bytes.byteLength > MAX_FILE_BYTES) throw new Error(LIMIT_MESSAGE);
-  if (!/\.(csv|xlsx?)$/i.test(filename)) throw new Error("CSV, XLS, XLSX 명세서를 올려주세요.");
+  if (!/\.(csv|xlsx?|pdf)$/i.test(filename)) throw new Error("CSV, XLS, XLSX 또는 PDF 명세서를 올려주세요.");
   if (!bytes.length) throw new Error("빈 파일이에요. 거래가 있는 명세서를 올려주세요.");
+  if (/\.pdf$/i.test(filename)) {
+    if (!new TextDecoder("latin1").decode(bytes.subarray(0, 1024)).includes("%PDF-")) {
+      throw new Error("PDF 파일 형식을 확인해 주세요.");
+    }
+    const { readPdf } = await import("./pdf");
+    return readPdf(bytes, password);
+  }
   // ZIP(XLSX), OLE(XLS/암호화 XLSX), 구형 BIFF 스트림을 확장자와 별개로 확인한다.
   if ((bytes[0] === 0x50 && bytes[1] === 0x4b) || (bytes[0] === 0xd0 && bytes[1] === 0xcf) ||
       (bytes[0] === 0x09 && [0x00, 0x02, 0x04, 0x08].includes(bytes[1]))) {

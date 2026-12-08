@@ -1,7 +1,13 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { initialUploadState, uploadReducer, type ExampleFile } from "@/lib/upload-flow";
-import { analyzeStatement, readMemberFile, StatementReview, UploadStep, UploadWorkflow } from "./upload-workflow";
+import { analyzeStatement, MemberUpload, readMemberFile, StatementReview, UploadStep, UploadWorkflow } from "./upload-workflow";
+
+it("회원용 파일 선택기가 PDF를 받고 지원 범위를 안내한다", () => {
+  const html = renderToStaticMarkup(<MemberUpload aliases={[]} remaining={1} notice="" />);
+  expect(html).toMatch(/accept="[^"]*\.pdf/);
+  expect(html).toContain("PDF");
+});
 
 function renderChoice(file: ExampleFile, remaining = 1) {
   return renderToStaticMarkup(

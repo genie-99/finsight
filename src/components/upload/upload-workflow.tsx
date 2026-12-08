@@ -24,7 +24,7 @@ import {
   confirmStatement, readStatement, MAX_FILE_BYTES, type CancellationMode, type StatementFile,
   type StatementMapping, type StatementPeriod, type StatementPreview,
 } from "@/lib/statement";
-import { LIMIT_MESSAGE } from "@/lib/statement/read";
+import { LIMIT_MESSAGE, PdfPasswordError } from "@/lib/statement/read";
 import { exampleRows, summarizeSamplePeriod } from "./sample-statement";
 import styles from "./upload.module.css";
 
@@ -72,7 +72,7 @@ function ChooseFile({
       <div className="file-well">
         <FileIcon width="32" height="32" />
         <h2 className="card-title">카드 명세서 파일</h2>
-        <p className="caption">CSV, XLS, XLSX</p>
+        <p className="caption">CSV, XLS, XLSX, PDF</p>
         <Button disabled>파일 고르기</Button>
       </div>
       <p>미리보기에서는 파일을 읽지 않아요. 아래 예시로 눌러보세요.</p>
@@ -353,9 +353,9 @@ export function UploadWorkflow({ dashboardHref, remaining }: { dashboardHref: st
 
 const unknownSave = "저장 여부를 확인하지 못했어요. 잠시 뒤 대시보드에서 확인해 주세요.";
 
-export async function readMemberFile(file: File) {
+export async function readMemberFile(file: File, password?: string) {
   if (file.size > MAX_FILE_BYTES) throw new Error(LIMIT_MESSAGE);
-  return readStatement(new Uint8Array(await file.arrayBuffer()), file.name);
+  return readStatement(new Uint8Array(await file.arrayBuffer()), file.name, password);
 }
 
 class AnalysisError extends Error {
@@ -522,14 +522,17 @@ export function StatementReview({ file, aliases, remaining, onReset }: ReviewPro
 export function MemberUpload({ aliases, remaining, notice }: ReviewProps & { notice: string }) {
   const [file, setFile] = useState<StatementFile | null>(null);
   const [reading, setReading] = useState(false);
+  const [lockedPdf, setLockedPdf] = useState<File | null>(null);
   const [error, setError] = useState("");
   const picker = useRef<HTMLInputElement>(null);
-  async function choose(selected: File) {
+  async function choose(selected: File, password?: string) {
     setError("");
     setReading(true);
     try {
-      setFile(await readMemberFile(selected));
+      setFile(await readMemberFile(selected, password));
+      setLockedPdf(null);
     } catch (cause) {
+      setLockedPdf(cause instanceof PdfPasswordError ? selected : null);
       setError(cause instanceof Error ? cause.message : "파일을 읽지 못했어요. 다시 선택해 주세요.");
     } finally {
       setReading(false);
@@ -545,16 +548,30 @@ export function MemberUpload({ aliases, remaining, notice }: ReviewProps & { not
         <div className="file-well">
           <FileIcon width="32" height="32" />
           <h2 className="card-title">카드 명세서 파일</h2>
-          <p className="caption">CSV, XLS, XLSX · 최대 10MB, 5,000건</p>
+          <p className="caption">CSV, XLS, XLSX, PDF · 최대 10MB, 5,000건</p>
           <p>파일은 브라우저에서 읽어요. 열과 기간을 확인하고 분석을 시작하면 가린 거래만 보내요.</p>
-          <input type="file" hidden ref={picker} accept=".csv,.xls,.xlsx" aria-label="카드 명세서 파일"
+          <p className="caption">PDF는 글자를 선택할 수 있는 카드사 명세서를 지원해요.</p>
+          <input type="file" hidden ref={picker} accept=".csv,.xls,.xlsx,.pdf" aria-label="카드 명세서 파일"
             disabled={reading || remaining <= 0} onChange={event => {
               const selected = event.currentTarget.files?.[0];
               event.currentTarget.value = "";
               if (selected) void choose(selected);
             }} />
+          {lockedPdf && <form className={styles.inputs} onSubmit={event => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const password = new FormData(form).get("pdfPassword");
+            form.reset();
+            if (typeof password === "string" && password) void choose(lockedPdf, password);
+          }}>
+            <label>PDF 비밀번호
+              <input required type="password" name="pdfPassword" autoComplete="off" disabled={reading} />
+            </label>
+            <p className="caption">비밀번호는 이 기기에서 파일을 열 때만 사용해요.</p>
+            <Button type="submit" disabled={reading}>PDF 열기</Button>
+          </form>}
           <Button disabled={reading || remaining <= 0} onClick={() => picker.current?.click()}>
-            {reading ? "읽는 중…" : "파일 고르기"}
+            {reading ? "읽는 중…" : lockedPdf ? "다른 파일" : "파일 고르기"}
           </Button>
           <p className="caption">이번 달 업로드 {remaining}회 남음</p>
           {error && <p role="alert"><strong>{error}</strong></p>}

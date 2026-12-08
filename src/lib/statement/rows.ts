@@ -16,7 +16,7 @@ export interface StatementPreview {
 const DATE = /^(\d{4})\s*([./-])\s*(\d{1,2})\s*\2\s*(\d{1,2})\.?\s*(?:\([월화수목금토일]\))?(?:[T\s]+(?:오전|오후|AM|PM)?\s*(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?)?$/i;
 const COMPACT_DATE = /^(\d{4})()(\d{2})(\d{2})(?:\s*(?:[01]\d|2[0-3])[0-5]\d(?:[0-5]\d)?)?$/;
 
-function parseDate(value: string, excel1904?: boolean): string | null {
+export function parseDate(value: string, excel1904?: boolean): string | null {
   const text = normalize(value);
   const match = DATE.exec(text) ?? COMPACT_DATE.exec(text);
   if (match) {
@@ -48,7 +48,7 @@ const cell = (cells: string[], index: number | null) => index === null ? "" : ce
 const TOTAL = /^(?:(?:총|일|월|일별|월별|이용|승인)?(?:합계|소계|총계|누계)(?:금액|액)?|계)$/;
 const isTotal = (value: string) => TOTAL.test(normalize(value).replace(/[\s[\]()*:<>]/g, ""));
 
-function declaredPeriod(rows: SheetRow[], headerRow: number): StatementPeriod | null {
+export function declaredPeriod(rows: SheetRow[], headerRow: number): StatementPeriod | null {
   for (const row of rows) {
     if (row.number >= headerRow) break;
     const text = row.cells.join(" ");
@@ -129,6 +129,7 @@ export function prepareRows(rows: SheetRow[], header: Header) {
     for (const i of retained) cells[i] = sanitizeCell(normalize(row.cells[i] ?? ""), names);
     body.push({
       number: row.number, cells, numeric: row.numeric, invalid: row.invalid,
+      ambiguousLayout: row.ambiguousLayout,
       extraCells: row.cells.slice(header.row.cells.length).some(Boolean),
       total: row.cells.some(isTotal),
     });
@@ -161,6 +162,10 @@ export function previewRows(
     const isHeader = chosen.every((i) => value(i) === normalize(cell(header.row.cells, i)));
     if (isHeader || isTotal(dateText) || isTotal(merchantText) || (!dateText && row.total)) continue;
     if (++candidates > 5000) throw new Error(LIMIT_MESSAGE);
+    if (row.ambiguousLayout) {
+      result.errors.push({ row: row.number, reason: "PDF에서 글자가 걸쳐 있는 열을 확인해 주세요." });
+      continue;
+    }
     const refundDate = value(header.refundDate);
     const hasRefundDate = !blank(refundDate);
     const amount = readAmount(value(mapping.amount), value(header.refund), value(header.status).replace(/\s/g, ""), hasRefundDate, cancelFlag, mode);

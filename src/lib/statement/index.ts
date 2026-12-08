@@ -14,8 +14,8 @@ export interface StatementFile {
   preview(mapping: StatementMapping, mode?: CancellationMode): StatementPreview;
 }
 
-export async function readStatement(bytes: Uint8Array, filename: string): Promise<StatementFile> {
-  const { rows, header, excel1904 } = await readTable(bytes, filename);
+export async function readStatement(bytes: Uint8Array, filename: string, password?: string): Promise<StatementFile> {
+  const { rows, header, excel1904 } = await readTable(bytes, filename, password);
   const prepared = prepareRows(rows, header);
   return {
     columns: header.selectable.map(({ index, label }) => ({ index, label: maskSensitiveNumbers(label) })),
