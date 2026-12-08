@@ -1,0 +1,76 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it } from "vitest";
+import { sampleDashboard } from "@/lib/sample-dashboard";
+import type { DashboardView } from "@/types/dashboard";
+import { Dashboard } from "./dashboard";
+
+function render(view: DashboardView, query?: Record<string, string>) {
+  return renderToStaticMarkup(
+    <Dashboard view={view} basePath="/dashboard" query={query} upgradeHref="/dashboard?plan=pro" />,
+  );
+}
+
+it("선택한 달과 비교, 집계, 남은 횟수, 초기화 날짜를 알려준다", () => {
+  const html = render(sampleDashboard("free"));
+  for (const text of [
+    "2026년 11월 순지출",
+    "1,234,300원",
+    "10월보다 436,900원 적어요.",
+    "결제 1,284,300원",
+    "환불 −50,000원",
+    "142건",
+    "이번 달 1회 남음",
+    "2027년 1월 1일",
+    'aria-current="page"',
+    "7월–9월 · 프로",
+    "확인할 결제 4건.",
+    "나머지 3건은 프로에서 볼 수 있어요.",
+    "호텔스닷컴",
+  ])
+    expect(html).toContain(text);
+  expect(html).not.toMatch(/Adobe|넷플릭스|티빙|하늘약국|AI가 작성했어요/);
+  expect(render(sampleDashboard("free", "2026-10"))).not.toContain("9월보다");
+});
+
+it("달을 바꿔도 주소의 다른 설정을 유지하며 요약의 출처와 날짜를 알린다", () => {
+  const view = sampleDashboard("pro");
+  const html = render(view, { plan: "pro" });
+  const links = [...html.matchAll(/href="([^"]+)"/g)].map(
+    (match) => new URL(match[1].replaceAll("&amp;", "&"), "http://test"),
+  );
+  expect(
+    links.some(
+      (url) =>
+        url.pathname === "/dashboard" &&
+        url.searchParams.get("month") === "2026-09" &&
+        url.searchParams.get("plan") === "pro",
+    ),
+  ).toBe(true);
+  expect(html).toContain("확인할 결제 5건.");
+  expect(html).toContain("AI가 작성했어요");
+  expect(html).toContain("2026년 12월 1일");
+  expect(render(sampleDashboard("pro", "2026-07"))).toMatch(
+    /<button[^>]*disabled[^>]*>요약 만들기<\/button>/,
+  );
+});
+
+it("일부 기간 비교와 탐지 0건을 그대로 보여준다", () => {
+  const html = render({
+    ...sampleDashboard("free"),
+    comparison: { previousMonth: "2026-10", diffKrw: 1200, untilDay: 8 },
+    detection: { count: 0, findings: null, revealed: null },
+  });
+  expect(html).toContain("지난달 8일까지보다 1,200원 많아요.");
+  expect(html).toContain("확인할 결제 0건.");
+  expect(html).not.toContain("나머지");
+});
+
+it("지출 차이가 없을 때는 비교 기간에 맞는 문장으로 알린다", () => {
+  const free = sampleDashboard("free");
+  expect(render({ ...free, comparison: { previousMonth: "2026-10", diffKrw: 0, untilDay: null } })).toContain(
+    "10월과 같아요.",
+  );
+  expect(render({ ...free, comparison: { previousMonth: "2026-10", diffKrw: 0, untilDay: 8 } })).toContain(
+    "지난달 8일까지와 같아요.",
+  );
+});

@@ -1,0 +1,120 @@
+.examples {
+  margin-top: 24px;
+}
+.examples legend,
+.hint {
+  color: var(--muted);
+  font-size: 14px;
+}
+.choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.choices button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: white;
+  text-align: left;
+  font-size: 14px;
+  cursor: pointer;
+}
+.choices button:hover {
+  border-color: var(--blue);
+}
+.choices button span {
+  color: var(--muted);
+}
+.error,
+.notice {
+  margin-top: 24px;
+  padding: 16px;
+  border-radius: 12px;
+  font-size: 14px;
+}
+.error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  border: 1px solid var(--line);
+  background: white;
+}
+.error svg {
+  flex-shrink: 0;
+}
+.preview {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 14px;
+}
+.preview caption {
+  text-align: left;
+  color: var(--muted);
+  padding-bottom: 8px;
+}
+.preview th,
+.preview td {
+  padding-block: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.preview th:last-child,
+.preview td:last-child {
+  text-align: right;
+}
+.selects,
+.inputs,
+.period {
+  display: grid;
+  gap: 12px;
+}
+.selects,
+.inputs {
+  margin-top: 24px;
+}
+.selects {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.period {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.selects label,
+.inputs label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+.selects select,
+.inputs input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background-color: white;
+  color: var(--ink);
+  font-size: 16px;
+}
+.hint {
+  margin-top: 16px;
+}
+.notice {
+  background: var(--soft);
+}
+@media (max-width: 520px) {
+  .choices,
+  .selects,
+  .period {
+    grid-template-columns: 1fr;
+  }
+}

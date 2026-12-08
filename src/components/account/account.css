@@ -1,0 +1,199 @@
+.account-page {
+  min-height: calc(100svh - 44px);
+  padding: 80px 24px;
+  background: var(--soft);
+}
+
+.account-auth.card {
+  max-width: 480px;
+  margin-inline: auto;
+  padding: 32px;
+}
+
+.account-auth h1 {
+  font-size: 28px;
+  line-height: 1.3;
+}
+.account-providers,
+.account-consent {
+  margin-top: 24px;
+}
+.account-providers {
+  display: grid;
+  gap: 12px;
+}
+.account-providers .button {
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.account-providers a:hover {
+  border-color: var(--ink);
+}
+.account-guidance {
+  margin-top: 24px;
+}
+.account-guidance,
+.account-exit,
+.settings-note {
+  font-size: 14px;
+  color: var(--muted);
+}
+.account-guidance p + p {
+  margin-top: 8px;
+}
+
+.account-check {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 48px;
+  cursor: pointer;
+}
+
+.account-check input {
+  width: 20px;
+  height: 44px;
+  flex: none;
+  accent-color: var(--blue);
+  cursor: pointer;
+}
+.account-check-all {
+  font-weight: 600;
+  border-bottom: 1px solid var(--line);
+}
+.account-consent-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 8px;
+}
+.account-consent-row:has(details) > label {
+  margin-right: 52px;
+}
+.account-consent-row a,
+.account-consent summary,
+.account-exit a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  color: var(--blue);
+  font-size: 14px;
+}
+.account-consent-row a,
+.account-consent summary {
+  min-width: 44px;
+  justify-content: end;
+}
+.account-consent-row details {
+  grid-column: 1 / -1;
+}
+.account-consent summary {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  cursor: pointer;
+}
+.account-consent summary:hover {
+  text-decoration: underline;
+}
+.account-transfer {
+  padding: 16px;
+  background: var(--soft);
+  border-radius: 12px;
+  font-size: 14px;
+}
+.account-transfer > div {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 8px;
+}
+.account-transfer > div + div {
+  margin-top: 8px;
+}
+.account-transfer dt {
+  color: var(--muted);
+}
+.account-consent > button {
+  width: 100%;
+  margin-top: 24px;
+}
+.account-exit {
+  margin-top: 4px;
+  text-align: center;
+}
+
+.settings-page {
+  min-height: calc(100svh - 96px);
+  padding-block: 48px 80px;
+}
+.settings-cards {
+  display: grid;
+  gap: 20px;
+  max-width: 680px;
+  margin-inline: auto;
+}
+.settings-cards h2 {
+  font-size: 21px;
+}
+.settings-cards .card > p,
+.settings-cards .card > dl,
+.settings-cards .button,
+.settings-quota {
+  margin-top: 16px;
+}
+.settings-notice {
+  font-weight: 500;
+}
+.settings-facts > div {
+  display: grid;
+  grid-template-columns: minmax(72px, 25%) 1fr;
+  gap: 12px;
+  padding-block: 12px;
+}
+.settings-facts > div + div {
+  border-top: 1px solid var(--line);
+}
+.settings-facts dt {
+  color: var(--muted);
+}
+.settings-quota > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font-size: 14px;
+}
+.settings-quota progress {
+  display: block;
+  width: 100%;
+  height: 4px;
+  margin-top: 4px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 4px;
+  appearance: none;
+  background: var(--soft);
+}
+.settings-quota progress::-webkit-progress-bar {
+  background: var(--soft);
+}
+.settings-quota progress::-webkit-progress-value {
+  background: var(--ink);
+}
+.settings-quota progress::-moz-progress-bar {
+  background: var(--ink);
+}
+
+@media (max-width: 700px) {
+  .account-page {
+    padding: 48px 16px;
+  }
+  .account-auth.card {
+    padding: 24px;
+  }
+  .account-auth h1 {
+    font-size: 21px;
+  }
+}
