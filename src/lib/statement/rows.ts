@@ -1,6 +1,6 @@
 import { maskSensitiveNumbers } from "../masking";
 import { transactionSchema, type Transaction } from "../../types/transaction";
-import { BILLING, normalize, type Header, type SheetRow, type StatementMapping } from "./columns";
+import { BILLING, isKrwHeader, normalize, type Header, type SheetRow, type StatementMapping } from "./columns";
 import { LIMIT_MESSAGE } from "./read";
 
 export type CancellationMode = "changed" | "separate";
@@ -65,27 +65,32 @@ const BAD_AMOUNT = "원화 이용금액을 확인해 주세요.";
 const BAD_REFUND = "취소금액을 확인해 주세요.";
 const BAD_DATE = "거래 날짜를 확인해 주세요.";
 
-function readAmount(amountText: string, refundText: string, status: string, hasRefundDate: boolean, mode?: CancellationMode) {
+function readAmount(amountText: string, refundText: string, status: string, hasRefundDate: boolean,
+  cancelFlag: boolean, mode?: CancellationMode) {
   const amount = parseAmount(amountText);
   const refund = blank(refundText) ? 0 : parseAmount(refundText);
   if (refund === null) return BAD_REFUND;
   const refundSize = Math.abs(refund);
   const partial = /부분(승인)?(취소|환불)|partialrefund/i.test(status);
-  const canceled = partial || /^(?:(?:승인|전액|전체|매출)?(?:취소|환불)(?:완료|전표|매출)?|Y|O|○|refund|cancelled|canceled)$/i.test(status);
-  if (amount === null && !(blank(amountText) && refundSize)) return BAD_AMOUNT;
-  // 음수 전표와 승인금액 없이 취소액만 기록한 전표에는 별도의 승인이 있다.
-  if ((amount ?? 0) < 0 || ((!amount || blank(amountText)) && refundSize)) {
-    return { amountKrw: -(refundSize || Math.abs(amount!)), slip: true };
+  const canceled = partial || /^(?:(?:승인|전액|전체|매출)?(?:취소|환불)(?:완료|전표|매출)?|Y|O|○|refund|cancelled|canceled)$/i.test(status) ||
+    (cancelFlag && status === "1");
+  if (cancelFlag && !canceled && !/^(?:N|X|0|-|정상|승인|미취소|취소아님|해당없음)?$/i.test(status)) return BAD_REFUND;
+  if (amount === null) {
+    if (blank(amountText) && refundSize) return { amountKrw: -refundSize, slip: true };
+    return BAD_AMOUNT;
   }
+  // 음수 전표와 승인금액 없이 취소액만 기록한 전표에는 별도의 승인이 있다.
+  if (amount < 0) return { amountKrw: -(refundSize || Math.abs(amount)), slip: true };
+  if (amount === 0 && refundSize) return { amountKrw: -refundSize, slip: true };
   if (partial && !refundSize) return BAD_REFUND;
   if (!canceled && !refundSize && !hasRefundDate) {
     return amount ? { amountKrw: amount, slip: false } : BAD_AMOUNT;
   }
   if (amount === 0 && !refundSize) return { amountKrw: 0, slip: false };
   if (!mode) return ambiguous;
-  if (mode === "separate") return { amountKrw: -(refundSize || amount!), slip: true };
-  if (refundSize > amount!) return BAD_REFUND;
-  return { amountKrw: refundSize ? amount! - refundSize : 0, slip: false };
+  if (mode === "separate") return { amountKrw: -(refundSize || amount), slip: true };
+  if (refundSize > amount) return BAD_REFUND;
+  return { amountKrw: refundSize ? amount - refundSize : 0, slip: false };
 }
 
 interface InputRow extends SheetRow {
@@ -102,22 +107,28 @@ function sanitizeCell(text: string, names: string[]) {
 /** 사용자 확인 동안에도 원본 행, 이름·카드번호 열, 파일명, 시트명을 보관하지 않는다. */
 export function prepareRows(rows: SheetRow[], header: Header) {
   const selected = header.selectable.map((column) => column.index);
-  const controls = [header.status, header.refundDate, header.refund];
+  const controls = [header.status, header.refundDate, header.refund, header.currency];
   const retained = [...selected, ...controls.filter((i): i is number => i !== null)];
   const body: InputRow[] = [];
-  const noticeNames = new Set<string>();
+  const knownNames = new Set<string>();
   for (const row of rows) {
-    if (row.number >= header.row.number) break;
-    const match = row.cells.join(" ").match(/(?:회원명|성명|이용자명|고객명|카드명의자)\s*[:：]?\s*([가-힣]{2,5})(?:\s|$)/);
-    if (match) noticeNames.add(match[1]);
+    if (row.number < header.row.number) {
+      const match = row.cells.join(" ").match(/(?:회원명|성명|이용자명|고객명|카드명의자)\s*[:：]?\s*([가-힣]{2,5})(?:\s|$)/);
+      if (match) knownNames.add(match[1]);
+    } else if (row.number > header.row.number) {
+      for (const i of header.names) {
+        const name = normalize(row.cells[i] ?? "");
+        if (name.length > 1) knownNames.add(name);
+      }
+    }
   }
+  const names = [...knownNames].sort((a, b) => b.length - a.length);
   for (const row of rows) {
     if (row.number <= header.row.number) continue;
-    const names = [...noticeNames, ...header.names.map((index) => normalize(row.cells[index] ?? ""))].filter((name) => name.length > 1);
     const cells: string[] = [];
     for (const i of retained) cells[i] = sanitizeCell(normalize(row.cells[i] ?? ""), names);
     body.push({
-      number: row.number, cells,
+      number: row.number, cells, numeric: row.numeric, invalid: row.invalid,
       extraCells: row.cells.slice(header.row.cells.length).some(Boolean),
       total: row.cells.some(isTotal),
     });
@@ -139,6 +150,8 @@ export function previewRows(
     transactions: [], errors: [], needsCancellationMode: false, suggestedPeriod: null,
     billingAmountOnly: BILLING.test(normalize(cell(header.row.cells, mapping.amount)).replace(/\s|\([^)]*\)/g, "")),
   };
+  const won = isKrwHeader(cell(header.row.cells, mapping.amount));
+  const cancelFlag = /취소\s*(여부|구분|유무|상태)/.test(cell(header.row.cells, header.status));
   let candidates = 0;
   let inferred: StatementPeriod | null = null;
   for (const row of prepared.body) {
@@ -150,15 +163,19 @@ export function previewRows(
     if (++candidates > 5000) throw new Error(LIMIT_MESSAGE);
     const refundDate = value(header.refundDate);
     const hasRefundDate = !blank(refundDate);
-    const amount = readAmount(value(mapping.amount), value(header.refund), value(header.status).replace(/\s/g, ""), hasRefundDate, mode);
-    const date = parseDate(typeof amount === "object" && amount.slip && hasRefundDate ? refundDate : dateText, excel1904);
+    const amount = readAmount(value(mapping.amount), value(header.refund), value(header.status).replace(/\s/g, ""), hasRefundDate, cancelFlag, mode);
+    const dateIndex = typeof amount === "object" && amount.slip && hasRefundDate ? header.refundDate : mapping.date;
+    const date = parseDate(value(dateIndex), dateIndex !== null && row.numeric?.has(dateIndex) ? excel1904 : undefined);
     if (date) {
       if (!inferred) inferred = { from: date, to: date };
       if (date < inferred.from) inferred.from = date;
       if (date > inferred.to) inferred.to = date;
     }
     const error = (reason: string) => result.errors.push({ row: row.number, reason });
+    const currency = value(header.currency);
     if (row.extraCells) error("열 개수가 맞지 않아요. 금액의 쉼표와 구분자를 확인해 주세요.");
+    else if (row.invalid && [...chosen, header.refundDate, header.refund, header.status, header.currency].some((i) => i !== null && row.invalid!.has(i))) error("원본 엑셀 셀의 오류를 확인해 주세요.");
+    else if (!won && !blank(currency) && !/^(KRW|원|원화|대한민국원|₩)$/i.test(currency)) error(BAD_AMOUNT);
     else if (!date) error(BAD_DATE);
     else if (!merchantText || merchantText.length > 200) error("가맹점 이름을 확인해 주세요.");
     else if (typeof amount === "string") error(amount);
