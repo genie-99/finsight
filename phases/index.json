@@ -22,7 +22,8 @@
     },
     {
       "dir": "5-verification",
-      "status": "pending"
+      "status": "blocked",
+      "blocked_at": "2026-12-08T21:06:36+0900"
     }
   ]
 }
