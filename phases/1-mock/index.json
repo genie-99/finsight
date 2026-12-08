@@ -1,0 +1,61 @@
+{
+  "project": "Finsight",
+  "phase": "1-mock",
+  "steps": [
+    {
+      "step": 0,
+      "name": "project-setup",
+      "status": "pending"
+    },
+    {
+      "step": 1,
+      "name": "core-types",
+      "status": "pending"
+    },
+    {
+      "step": 2,
+      "name": "ui-kit",
+      "status": "pending"
+    },
+    {
+      "step": 3,
+      "name": "sample-data",
+      "status": "pending"
+    },
+    {
+      "step": 4,
+      "name": "dashboard-ui",
+      "status": "pending"
+    },
+    {
+      "step": 5,
+      "name": "dashboard-pages",
+      "status": "pending"
+    },
+    {
+      "step": 6,
+      "name": "public-pages",
+      "status": "pending"
+    },
+    {
+      "step": 7,
+      "name": "account-pages",
+      "status": "pending"
+    },
+    {
+      "step": 8,
+      "name": "upload-ui",
+      "status": "pending"
+    },
+    {
+      "step": 9,
+      "name": "screen-check",
+      "status": "pending"
+    },
+    {
+      "step": 10,
+      "name": "preview-deploy",
+      "status": "pending"
+    }
+  ]
+}
