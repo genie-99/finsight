@@ -7,14 +7,14 @@
 - Next.js 16 (App Router, `src/`), React 19, TypeScript strict
 - Tailwind CSS 4, Pretendard, 직접 그린 SVG/CSS 차트
 - Papa Parse, SheetJS, Zod, Vitest
-- Supabase (Google·카카오 로그인, Postgres), Claude Opus 5.5 (`claude-opus-5-5`), Polar, Vercel
+- Supabase (Google·카카오 로그인, Postgres), Claude (Free는 `claude-sonnet-5-5`, Pro는 `claude-opus-5-5`), Polar, Vercel
 
 ## 아키텍처 규칙
 - CRITICAL: 이 저장소는 공개다. API 키, 실제 거래 내역, 개인정보를 코드·테스트·커밋에 넣지 마라. 테스트 데이터는 지어낸 값만 쓴다.
 - CRITICAL: 외부 서비스(Supabase, Claude, Polar)는 서버에서만 부른다. `src/services/` 파일은 `import "server-only"`로 시작한다.
 - CRITICAL: 사용자 ID는 서버 세션에서만 얻는다. 업로드, AI, 결제는 실행 전에 `SERVICE_OPEN`, 로그인, 가입 동의를 확인하고 AI는 사용 횟수도 확인한다.
 - CRITICAL: 명세서 원본, 이용자 이름, 카드번호를 서버나 AI로 보내지 마라.
-- CRITICAL: `SUPABASE_SECRET_KEY`는 사용 횟수 기록과 탈퇴에만 쓴다.
+- CRITICAL: `SUPABASE_SECRET_KEY`는 탈퇴에만 쓴다.
 - CRITICAL: `docs/PRD.md`의 공개 조건을 채우고 사용자가 확인하기 전에는 운영 환경의 `SERVICE_OPEN`을 켜지 마라.
 - CRITICAL: 금액 계산과 탐지는 코드가 한다. AI는 가맹점 분류와 문장 작성만 한다.
 - CRITICAL: Pro 내용은 서버에서 뺀 뒤 화면에 보낸다. Pro 요약은 월별로 DB에만 저장하고 데이터 삭제 때 함께 지운다.
