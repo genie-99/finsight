@@ -17,7 +17,8 @@
     },
     {
       "dir": "4-connect",
-      "status": "pending"
+      "status": "completed",
+      "completed_at": "2026-12-08T21:03:26+0900"
     },
     {
       "dir": "5-verification",
