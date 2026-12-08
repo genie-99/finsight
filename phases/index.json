@@ -12,7 +12,8 @@
     },
     {
       "dir": "3-backend",
-      "status": "in_progress"
+      "status": "completed",
+      "completed_at": "2026-12-08T20:11:32+0900"
     },
     {
       "dir": "4-connect",
