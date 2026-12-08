@@ -1,0 +1,35 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "ACTIVE=$(jq -r '.stop_hook_active'); cd \"$(git rev-parse --show-toplevel)\" && [ -f package.json ] && [ \"$ACTIVE\" != true ] || exit 0; OUT=$( { npm run lint && npm run build && npm run test; } 2>&1 </dev/null ) || { printf '%s\\n' \"$OUT\" | tail -n 60 >&2; exit 2; }",
+            "statusMessage": "lint, build, test 확인"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if jq -r '.tool_input.command // empty' | grep -qE 'rm[[:space:]]+-rf|git[[:space:]]+push[[:space:]]+--force|git[[:space:]]+reset[[:space:]]+--hard|DROP[[:space:]]+TABLE'; then echo 'BLOCKED: 위험한 명령어가 감지되었습니다.' >&2; exit 2; fi"
+          }
+        ]
+      },
+      {
+        "matcher": "^apply_patch$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$(git rev-parse --show-toplevel)/scripts/hooks/tdd-guard.sh\""
+          }
+        ]
+      }
+    ]
+  }
+}
