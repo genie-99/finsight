@@ -5,57 +5,79 @@
     {
       "step": 0,
       "name": "project-setup",
-      "status": "pending"
+      "status": "completed",
+      "summary": "Next.js 16과 Pretendard, 원화·날짜 포맷, 서울 리전 배포 설정을 구성했다. 키가 없는 별도 복사본에서도 빌드·테스트를 확인했다.",
+      "completed_at": "2026-12-08T19:03:44+0900"
     },
     {
       "step": 1,
       "name": "core-types",
-      "status": "pending"
+      "status": "completed",
+      "summary": "Zod로 거래·분석·요약 입력을 검증하고 무료와 프로 대시보드의 응답 타입을 정의했다.",
+      "completed_at": "2026-12-08T19:03:44+0900"
     },
     {
       "step": 2,
       "name": "ui-kit",
-      "status": "pending"
+      "status": "completed",
+      "summary": "버튼, 섹션, 카드, 메뉴, 제목 줄, 아이콘과 바닥글을 공통 컴포넌트로 구성했다.",
+      "completed_at": "2026-12-08T19:03:44+0900"
     },
     {
       "step": 3,
       "name": "sample-data",
-      "status": "pending"
+      "status": "completed",
+      "summary": "7~11월 가상 명세서를 구성하고 월별 합계와 무료 응답에서 숨겨야 할 금액·가맹점을 검증했다.",
+      "completed_at": "2026-12-08T19:03:44+0900"
     },
     {
       "step": 4,
       "name": "dashboard-ui",
-      "status": "pending"
+      "status": "completed",
+      "summary": "월 선택, 지출 차트, 탐지, 월별 요약과 남은 횟수를 DashboardView로 그린다.",
+      "completed_at": "2026-12-08T19:03:44+0900"
     },
     {
       "step": 5,
       "name": "dashboard-pages",
-      "status": "pending"
+      "status": "completed",
+      "summary": "요청 시점의 공개 설정으로 대시보드 접근을 분기한다. 무료 HTML·RSC에서 잠긴 탐지 상세가 빠지는 것을 확인했다.",
+      "completed_at": "2026-12-08T19:03:44+0900"
     },
     {
       "step": 6,
       "name": "public-pages",
-      "status": "pending"
+      "status": "completed",
+      "summary": "랜딩과 법률 검토 전 약관·처리방침을 구성하고 공개 전후 시작 버튼과 요금 안내를 검증했다.",
+      "completed_at": "2026-12-08T19:03:44+0900"
     },
     {
       "step": 7,
       "name": "account-pages",
-      "status": "pending"
+      "status": "completed",
+      "summary": "가상 로그인, 필수 동의 네 항목, 요금제별 설정 화면을 연결했다.",
+      "completed_at": "2026-12-08T19:03:44+0900"
     },
     {
       "step": 8,
       "name": "upload-ui",
-      "status": "pending"
+      "status": "completed",
+      "summary": "예시 명세서 네 종류로 자동·수동 열 선택, 오류 처리, 기간 확인과 분석 후 이동을 구현했다.",
+      "completed_at": "2026-12-08T19:03:44+0900"
     },
     {
       "step": 9,
       "name": "screen-check",
-      "status": "pending"
+      "status": "completed",
+      "summary": "375px·1440px에서 34개 화면 상태를 확인했다. 업로드 단계가 바뀔 때 포커스된 제목이 보이도록 수정했다. 콘솔 오류, 외부 요청, 가로 넘침과 모바일 조작 높이 미달은 0건이었다.",
+      "completed_at": "2026-12-08T19:03:44+0900"
     },
     {
       "step": 10,
       "name": "preview-deploy",
-      "status": "pending"
+      "status": "blocked",
+      "blocked_reason": "터미널에서 `npx vercel login`을 실행해 주세요.",
+      "blocked_at": "2026-12-08T19:03:44+0900"
     }
   ]
 }
