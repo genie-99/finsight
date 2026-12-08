@@ -7,7 +7,7 @@
       "name": "session-consent",
       "status": "completed",
       "started_at": "2026-12-08T19:33:36+0900",
-      "completed_at": "2026-12-08T19:37:40+0900",
+      "completed_at": "2026-12-08T19:38:00+0900",
       "summary": "서버 세션·최신 가입 동의로 회원 화면을 보호하고 키 없는 샘플을 분리했다. OAuth·쿠키 갱신·본인 행 RLS를 포함한 전체 테스트 242개(지정 테스트 23개), lint, build와 로컬 HTTP 경로 6개를 검증했다. 실제 Google·카카오 로그인은 외부 실증 대기."
     },
     {
