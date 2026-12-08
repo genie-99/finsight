@@ -10,8 +10,11 @@ import argparse
 import contextlib
 import json
 import os
+import re
+import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import types
@@ -54,6 +57,8 @@ class StepExecutor:
     """Phase 디렉토리 안의 step들을 순차 실행하는 하네스."""
 
     MAX_RETRIES = 3
+    STEP_TIMEOUT = 3600  # 초
+    REASONING_EFFORT = "xhigh"
     FEAT_MSG = "feat({phase}): step {num} — {name}"
     CHORE_MSG = "chore({phase}): step {num} output"
     TZ = timezone(timedelta(hours=9))
@@ -111,7 +116,7 @@ class StepExecutor:
         return subprocess.run(cmd, cwd=self._root, capture_output=True, text=True)
 
     def _checkout_branch(self):
-        branch = f"feat-{self._phase_name}"
+        base = f"feat-{self._phase_name}"
 
         r = self._run_git("rev-parse", "--abbrev-ref", "HEAD")
         if r.returncode != 0:
@@ -119,11 +124,21 @@ class StepExecutor:
             print(f"  {r.stderr.strip()}")
             sys.exit(1)
 
-        if r.stdout.strip() == branch:
+        if re.fullmatch(rf"{re.escape(base)}(-\d+)?", r.stdout.strip()):
             return
 
-        r = self._run_git("rev-parse", "--verify", branch)
-        r = self._run_git("checkout", branch) if r.returncode == 0 else self._run_git("checkout", "-b", branch)
+        # 이 계획의 최신 커밋이 없는 같은 이름의 브랜치는 예전 작업이다. 건너뛰고 번호를 붙인다.
+        plan = self._run_git("log", "-1", "--format=%H", "--", f"phases/{self._phase_dir_name}").stdout.strip()
+        branch, num, exists = base, 1, False
+        while self._run_git("rev-parse", "--verify", "--quiet", f"refs/heads/{branch}").returncode == 0:
+            if plan and self._run_git("merge-base", "--is-ancestor", plan, branch).returncode == 0:
+                exists = True
+                break
+            print(f"  '{branch}'는 이 계획과 다른 예전 브랜치라 건너뜁니다.")
+            num += 1
+            branch = f"{base}-{num}"
+
+        r = self._run_git("checkout", branch) if exists else self._run_git("checkout", "-b", branch)
 
         if r.returncode != 0:
             print(f"  ERROR: 브랜치 '{branch}' checkout 실패.")
@@ -226,6 +241,12 @@ class StepExecutor:
 
     # --- Codex 호출 ---
 
+    @staticmethod
+    def _kill_group(proc: subprocess.Popen):
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(proc.pid, signal.SIGKILL)
+        proc.wait()
+
     def _invoke_codex(self, step: dict, preamble: str) -> dict:
         step_num, step_name = step["step"], step["name"]
         step_file = self._phase_dir / f"step{step_num}.md"
@@ -235,20 +256,43 @@ class StepExecutor:
             sys.exit(1)
 
         prompt = preamble + step_file.read_text()
-        result = subprocess.run(
-            ["codex", "exec", "--dangerously-bypass-approvals-and-sandbox", "--json", "-"],
-            input=prompt, cwd=self._root, capture_output=True, text=True, timeout=1800,
-        )
+        cmd = [
+            "codex", "exec",
+            "--dangerously-bypass-approvals-and-sandbox",
+            # .codex/hooks.json을 손으로 승인하지 않아도 TDD 검사와 위험 명령 차단이 돌게 한다.
+            "--dangerously-bypass-hook-trust",
+            "-c", f'model_reasoning_effort="{self.REASONING_EFFORT}"',
+            "--json", "-",
+        ]
+        timed_out = False
+        # 출력은 파이프 대신 파일로 받는다. Codex가 남긴 자식이 파이프를 잡고 있으면 끝나지 않기 때문이다.
+        with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as out, \
+             tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as err:
+            proc = subprocess.Popen(cmd, cwd=self._root, stdin=subprocess.PIPE, stdout=out, stderr=err,
+                                    encoding="utf-8", start_new_session=True)
+            try:
+                proc.communicate(prompt, timeout=self.STEP_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                timed_out = True
+                self._kill_group(proc)
+            except BaseException:  # Ctrl+C로 멈춰도 Codex를 남기지 않는다
+                self._kill_group(proc)
+                raise
+            out.seek(0)
+            err.seek(0)
+            stdout, stderr = out.read(), err.read()
 
-        if result.returncode != 0:
-            print(f"\n  WARN: Codex가 비정상 종료됨 (code {result.returncode})")
-            if result.stderr:
-                print(f"  stderr: {result.stderr[:500]}")
+        if timed_out:
+            print(f"\n  WARN: {self.STEP_TIMEOUT // 60}분이 지나 Codex를 중단함")
+        elif proc.returncode != 0:
+            print(f"\n  WARN: Codex가 비정상 종료됨 (code {proc.returncode})")
+            if stderr:
+                print(f"  stderr: {stderr[:500]}")
 
         output = {
             "step": step_num, "name": step_name,
-            "exitCode": result.returncode,
-            "stdout": result.stdout, "stderr": result.stderr,
+            "exitCode": proc.returncode, "timedOut": timed_out,
+            "stdout": stdout, "stderr": stderr,
         }
         out_path = self._phase_dir / f"step{step_num}-output.json"
         with open(out_path, "w") as f:
@@ -306,12 +350,22 @@ class StepExecutor:
                 tag += f" [retry {attempt}/{self.MAX_RETRIES}]"
 
             with progress_indicator(tag) as pi:
-                self._invoke_codex(step, preamble)
-                elapsed = int(pi.elapsed)
+                output = self._invoke_codex(step, preamble)
+            elapsed = int(pi.elapsed)
 
             index = self._read_json(self._index_file)
             status = next((s.get("status", "pending") for s in index["steps"] if s["step"] == step_num), "pending")
             ts = self._stamp()
+
+            # 중단된 시도는 Codex가 completed로 적었어도 검증이 끝나지 않았으므로 실패로 본다.
+            if output["timedOut"] and status != "blocked":
+                status = "error"
+                for s in index["steps"]:
+                    if s["step"] == step_num:
+                        s["error_message"] = (
+                            f"{self.STEP_TIMEOUT // 60}분 안에 끝나지 않아 중단됐다. "
+                            "작업 폴더에 남은 변경과 커밋을 확인하고 이어서 끝내라."
+                        )
 
             if status == "completed":
                 for s in index["steps"]:
@@ -392,7 +446,7 @@ class StepExecutor:
                 print(f"  ✓ {msg}")
 
         if self._auto_push:
-            branch = f"feat-{self._phase_name}"
+            branch = self._run_git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
             r = self._run_git("push", "-u", "origin", branch)
             if r.returncode != 0:
                 print(f"\n  ERROR: git push 실패: {r.stderr.strip()}")

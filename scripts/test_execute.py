@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 import textwrap
+import time
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from unittest.mock import patch, MagicMock
@@ -327,52 +328,73 @@ class TestUpdateTopIndex:
 # ---------------------------------------------------------------------------
 
 class TestCheckoutBranch:
-    def _mock_git(self, executor, responses):
-        call_idx = {"i": 0}
-        def fake_git(*args):
-            idx = call_idx["i"]
-            call_idx["i"] += 1
-            if idx < len(responses):
-                return responses[idx]
-            return MagicMock(returncode=0, stdout="", stderr="")
-        executor._run_git = fake_git
+    """같은 이름의 예전 브랜치로 돌아가지 않는지 실제 git 저장소로 확인한다."""
 
-    def test_already_on_branch(self, executor):
-        self._mock_git(executor, [
-            MagicMock(returncode=0, stdout="feat-mvp\n", stderr=""),
-        ])
-        executor._checkout_branch()  # should return without checkout
+    @pytest.fixture
+    def git(self, executor, tmp_project):
+        def run(*args):
+            r = subprocess.run(
+                ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+                cwd=tmp_project, capture_output=True, text=True,
+            )
+            assert r.returncode == 0, r.stderr
+            return r.stdout.strip()
+        run("init", "-q", "-b", "main")
+        run("commit", "-q", "--allow-empty", "-m", "init")
+        return run
 
-    def test_branch_exists_checkout(self, executor):
-        self._mock_git(executor, [
-            MagicMock(returncode=0, stdout="main\n", stderr=""),
-            MagicMock(returncode=0, stdout="", stderr=""),
-            MagicMock(returncode=0, stdout="", stderr=""),
-        ])
+    def _commit_plan(self, git):
+        git("add", "-A")
+        git("commit", "-q", "-m", "plan")
+
+    def test_creates_branch(self, executor, git):
+        self._commit_plan(git)
         executor._checkout_branch()
+        assert git("branch", "--show-current") == "feat-mvp"
 
-    def test_branch_not_exists_create(self, executor):
-        self._mock_git(executor, [
-            MagicMock(returncode=0, stdout="main\n", stderr=""),
-            MagicMock(returncode=1, stdout="", stderr="not found"),
-            MagicMock(returncode=0, stdout="", stderr=""),
-        ])
+    def test_resumes_branch_started_from_this_plan(self, executor, git):
+        self._commit_plan(git)
+        git("branch", "feat-mvp")
         executor._checkout_branch()
+        assert git("branch", "--show-current") == "feat-mvp"
+
+    def test_skips_stale_branch_with_same_name(self, executor, git, phase_dir):
+        git("branch", "feat-mvp")
+        self._commit_plan(git)
+        executor._checkout_branch()
+        assert git("branch", "--show-current") == "feat-mvp-2"
+        assert (phase_dir / "step2.md").exists()
+
+    def test_resumes_numbered_branch(self, executor, git):
+        git("branch", "feat-mvp")
+        self._commit_plan(git)
+        git("branch", "feat-mvp-2")
+        executor._checkout_branch()
+        assert git("branch", "--show-current") == "feat-mvp-2"
+
+    @pytest.mark.parametrize("branch", ["feat-mvp", "feat-mvp-2"])
+    def test_stays_on_phase_branch(self, executor, git, branch):
+        git("checkout", "-q", "-b", branch)
+        executor._checkout_branch()
+        assert git("branch", "--show-current") == branch
+
+    def test_uncommitted_plan_never_uses_existing_branch(self, executor, git):
+        git("branch", "feat-mvp")
+        executor._checkout_branch()
+        assert git("branch", "--show-current") == "feat-mvp-2"
 
     def test_checkout_fails_exits(self, executor):
-        self._mock_git(executor, [
-            MagicMock(returncode=0, stdout="main\n", stderr=""),
-            MagicMock(returncode=1, stdout="", stderr=""),
-            MagicMock(returncode=1, stdout="", stderr="dirty tree"),
-        ])
+        def fake_git(*args):
+            if args[:2] == ("rev-parse", "--abbrev-ref"):
+                return MagicMock(returncode=0, stdout="main\n", stderr="")
+            return MagicMock(returncode=1, stdout="", stderr="dirty tree")
+        executor._run_git = fake_git
         with pytest.raises(SystemExit) as exc_info:
             executor._checkout_branch()
         assert exc_info.value.code == 1
 
     def test_no_git_exits(self, executor):
-        self._mock_git(executor, [
-            MagicMock(returncode=1, stdout="", stderr="not a git repo"),
-        ])
+        executor._run_git = lambda *args: MagicMock(returncode=1, stdout="", stderr="not a git repo")
         with pytest.raises(SystemExit) as exc_info:
             executor._checkout_branch()
         assert exc_info.value.code == 1
@@ -423,38 +445,52 @@ class TestCommitStep:
 # _invoke_codex (mocked)
 # ---------------------------------------------------------------------------
 
+@pytest.fixture
+def fake_codex(tmp_path_factory, monkeypatch):
+    """PATH에 가짜 codex를 놓는다. 받은 인자와 stdin은 파일로 남긴다."""
+    d = tmp_path_factory.mktemp("bin")
+
+    def install(body: str = ""):
+        script = d / "codex"
+        script.write_text(f'#!/bin/bash\nprintf "%s\\n" "$@" > "{d}/args"\ncat > "{d}/stdin"\n{body}\n')
+        script.chmod(0o755)
+        return d
+
+    monkeypatch.setenv("PATH", f"{d}{os.pathsep}{os.environ['PATH']}")
+    return install
+
+
 class TestInvokeCodex:
-    def test_invokes_codex_with_correct_args(self, executor):
-        mock_result = MagicMock(returncode=0, stdout='{"result": "ok"}', stderr="")
-        step = {"step": 2, "name": "ui"}
-        preamble = "PREAMBLE\n"
+    STEP = {"step": 2, "name": "ui"}
 
-        with patch("subprocess.run", return_value=mock_result) as mock_run:
-            output = executor._invoke_codex(step, preamble)
+    def test_invokes_codex_with_correct_args(self, executor, fake_codex):
+        d = fake_codex()
+        executor._invoke_codex(self.STEP, "PREAMBLE\n")
 
-        cmd = mock_run.call_args[0][0]
-        assert cmd[:2] == ["codex", "exec"]
-        assert "--dangerously-bypass-approvals-and-sandbox" in cmd
-        assert "--json" in cmd
+        args = (d / "args").read_text().splitlines()
+        assert args[0] == "exec"
+        assert "--dangerously-bypass-approvals-and-sandbox" in args
+        # 훅 신뢰를 손으로 승인하지 않아도 저장소 훅이 돈다
+        assert "--dangerously-bypass-hook-trust" in args
+        assert args[args.index("-c") + 1] == 'model_reasoning_effort="xhigh"'
+        assert "--json" in args
         # 프롬프트는 인자가 아니라 stdin으로 넘긴다
-        assert cmd[-1] == "-"
-        prompt = mock_run.call_args[1]["input"]
+        assert args[-1] == "-"
+        prompt = (d / "stdin").read_text()
         assert "PREAMBLE" in prompt
         assert "UI를 구현하세요" in prompt
 
-    def test_saves_output_json(self, executor):
-        mock_result = MagicMock(returncode=0, stdout='{"ok": true}', stderr="")
-        step = {"step": 2, "name": "ui"}
+    def test_saves_output_json(self, executor, fake_codex):
+        fake_codex("echo 결과; echo 경고 >&2; exit 3")
+        executor._invoke_codex(self.STEP, "preamble")
 
-        with patch("subprocess.run", return_value=mock_result):
-            executor._invoke_codex(step, "preamble")
-
-        output_file = executor._phase_dir / "step2-output.json"
-        assert output_file.exists()
-        data = json.loads(output_file.read_text())
+        data = json.loads((executor._phase_dir / "step2-output.json").read_text())
         assert data["step"] == 2
         assert data["name"] == "ui"
-        assert data["exitCode"] == 0
+        assert data["exitCode"] == 3
+        assert data["stdout"] == "결과\n"
+        assert data["stderr"] == "경고\n"
+        assert data["timedOut"] is False
 
     def test_nonexistent_step_file_exits(self, executor):
         step = {"step": 99, "name": "nonexistent"}
@@ -462,14 +498,60 @@ class TestInvokeCodex:
             executor._invoke_codex(step, "preamble")
         assert exc_info.value.code == 1
 
-    def test_timeout_is_1800(self, executor):
-        mock_result = MagicMock(returncode=0, stdout="{}", stderr="")
-        step = {"step": 2, "name": "ui"}
+    def test_timeout_is_one_hour(self):
+        assert ex.StepExecutor.STEP_TIMEOUT == 3600
 
-        with patch("subprocess.run", return_value=mock_result) as mock_run:
-            executor._invoke_codex(step, "preamble")
+    def test_timeout_kills_codex_and_its_children(self, executor, fake_codex):
+        d = fake_codex('sleep 30 & echo $! > "$(dirname "$0")/child"; wait')
+        executor.STEP_TIMEOUT = 1
+        output = executor._invoke_codex(self.STEP, "preamble")
 
-        assert mock_run.call_args[1]["timeout"] == 1800
+        assert output["timedOut"] is True
+        child = (d / "child").read_text().strip()
+        for _ in range(20):
+            if subprocess.run(["kill", "-0", child], capture_output=True).returncode != 0:
+                break
+            time.sleep(0.1)
+        else:
+            pytest.fail("자식 프로세스가 남아 있다")
+
+
+class TestTimeoutRetry:
+    def _run(self, executor, results):
+        """results: 시도마다 (timedOut, Codex가 남긴 status). 받은 프롬프트 목록을 돌려준다."""
+        prompts = []
+
+        def fake_invoke(step, preamble):
+            timed_out, status = results[len(prompts)]
+            prompts.append(preamble)
+            index = executor._read_json(executor._index_file)
+            index["steps"][2]["status"] = status
+            executor._write_json(executor._index_file, index)
+            return {"timedOut": timed_out}
+
+        executor._invoke_codex = fake_invoke
+        executor._commit_step = lambda *args: None
+        return prompts, lambda: executor._execute_single_step({"step": 2, "name": "ui"}, "")
+
+    def test_retries_after_timeout(self, executor):
+        prompts, run = self._run(executor, [(True, "pending"), (False, "completed")])
+        assert run() is True
+        assert len(prompts) == 2
+        assert "60분" in prompts[1]
+
+    def test_timeout_is_not_success_even_if_marked_completed(self, executor):
+        prompts, run = self._run(executor, [(True, "completed"), (False, "completed")])
+        assert run() is True
+        assert len(prompts) == 2
+
+    def test_fails_after_three_timeouts(self, executor):
+        prompts, run = self._run(executor, [(True, "pending")] * 3)
+        with pytest.raises(SystemExit) as exc_info:
+            run()
+        assert exc_info.value.code == 1
+        step = executor._read_json(executor._index_file)["steps"][2]
+        assert step["status"] == "error"
+        assert "60분" in step["error_message"]
 
 
 # ---------------------------------------------------------------------------

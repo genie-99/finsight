@@ -17,7 +17,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "if jq -r '.tool_input.command // empty' | grep -qE 'rm[[:space:]]+-rf|git[[:space:]]+push[[:space:]]+--force|git[[:space:]]+reset[[:space:]]+--hard|DROP[[:space:]]+TABLE'; then echo 'BLOCKED: 위험한 명령어가 감지되었습니다.' >&2; exit 2; fi"
+            "command": "bash \"$(git rev-parse --show-toplevel)/scripts/hooks/block-dangerous.sh\"",
+            "statusMessage": "위험 명령 차단"
           }
         ]
       },
@@ -26,7 +27,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$(git rev-parse --show-toplevel)/scripts/hooks/tdd-guard.sh\""
+            "command": "bash \"$(git rev-parse --show-toplevel)/scripts/hooks/tdd-guard.sh\"",
+            "statusMessage": "TDD 검사"
           }
         ]
       }
