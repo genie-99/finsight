@@ -37,7 +37,10 @@
     {
       "step": 4,
       "name": "verify-preview",
-      "status": "pending"
+      "status": "completed",
+      "started_at": "2026-12-08T20:57:16+0900",
+      "completed_at": "2026-12-08T21:02:36+0900",
+      "summary": "390px CSV·1280px XLSX 업로드 순지출 20,000원, 가상 카드 수집·해제와 공개 중단 중 삭제·탈퇴를 검증했다. lint·build와 전체 456개 테스트가 통과했고 보호된 Preview READY·비로그인 302 및 운영 준비 화면을 확인했다."
     }
   ],
   "created_at": "2026-12-08T20:11:37+0900"
