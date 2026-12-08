@@ -5,7 +5,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { PageBar } from "@/components/ui/page-bar";
 import { TopNav } from "@/components/ui/top-nav";
 import { mockMemberHref } from "@/lib/mock-navigation";
-import { isServiceOpen } from "@/services/config";
+import { getMemberPageAccess } from "@/services/auth";
 import { mockDashboard } from "@/services/mock";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +15,9 @@ type Query = Record<string, string | string[] | undefined>;
 const upgradeHref = mockMemberHref("/dashboard", "pro");
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<Query> }) {
-  if (!isServiceOpen()) redirect("/sample");
+  const access = await getMemberPageAccess();
+  if (access.redirectTo) redirect(access.redirectTo);
+  if (access.status === "ready") redirect("/upload");
   const view = mockDashboard(await searchParams);
   const isPro = view.plan === "pro";
   return (

@@ -37,6 +37,21 @@ export async function getAccess(): Promise<Access> {
   return { status: "ready", ...member };
 }
 
+export async function getMemberPageAccess() {
+  const access = await getAccess();
+  switch (access.status) {
+    case "closed":
+      return { redirectTo: (await getMemberSession()) ? "/settings" : "/sample" };
+    case "anonymous":
+      return { redirectTo: "/login" };
+    case "consent":
+      return { redirectTo: "/consent" };
+    case "ready":
+    case "unconfigured":
+      return { status: access.status };
+  }
+}
+
 export async function saveAgreements(form: FormData): Promise<"closed" | "anonymous" | "invalid" | "saved"> {
   if (!isServiceOpen()) return "closed";
   const member = await getMemberSession();
