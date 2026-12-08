@@ -1,0 +1,16 @@
+{
+  "project": "Finsight",
+  "phase": "5-verification",
+  "steps": [
+    {
+      "step": 0,
+      "name": "external-verification",
+      "status": "pending"
+    },
+    {
+      "step": 1,
+      "name": "release-readiness",
+      "status": "pending"
+    }
+  ]
+}

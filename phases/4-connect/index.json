@@ -1,0 +1,31 @@
+{
+  "project": "Finsight",
+  "phase": "4-connect",
+  "steps": [
+    {
+      "step": 0,
+      "name": "member-dashboard",
+      "status": "pending"
+    },
+    {
+      "step": 1,
+      "name": "file-workflow",
+      "status": "pending"
+    },
+    {
+      "step": 2,
+      "name": "settings",
+      "status": "pending"
+    },
+    {
+      "step": 3,
+      "name": "automatic-card-sync",
+      "status": "pending"
+    },
+    {
+      "step": 4,
+      "name": "verify-preview",
+      "status": "pending"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "project": "Finsight",
+  "phase": "3-backend",
+  "steps": [
+    {
+      "step": 0,
+      "name": "session-consent",
+      "status": "pending"
+    },
+    {
+      "step": 1,
+      "name": "storage",
+      "status": "pending"
+    },
+    {
+      "step": 2,
+      "name": "billing",
+      "status": "pending"
+    },
+    {
+      "step": 3,
+      "name": "analysis-insights",
+      "status": "pending"
+    },
+    {
+      "step": 4,
+      "name": "verify-preview",
+      "status": "pending"
+    }
+  ]
+}

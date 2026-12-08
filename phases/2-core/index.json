@@ -1,0 +1,26 @@
+{
+  "project": "Finsight",
+  "phase": "2-core",
+  "steps": [
+    {
+      "step": 0,
+      "name": "masking",
+      "status": "pending"
+    },
+    {
+      "step": 1,
+      "name": "statement",
+      "status": "pending"
+    },
+    {
+      "step": 2,
+      "name": "stats-detection",
+      "status": "pending"
+    },
+    {
+      "step": 3,
+      "name": "verify-preview",
+      "status": "pending"
+    }
+  ]
+}

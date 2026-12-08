@@ -4,6 +4,22 @@
       "dir": "1-mock",
       "status": "completed",
       "completed_at": "2026-12-08T19:13:06+0900"
+    },
+    {
+      "dir": "2-core",
+      "status": "pending"
+    },
+    {
+      "dir": "3-backend",
+      "status": "pending"
+    },
+    {
+      "dir": "4-connect",
+      "status": "pending"
+    },
+    {
+      "dir": "5-verification",
+      "status": "pending"
     }
   ]
 }
