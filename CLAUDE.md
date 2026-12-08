@@ -1,17 +1,29 @@
-# 프로젝트: {프로젝트명}
+# 프로젝트: Finsight
+
+카드·계좌 내역 CSV를 올리면 어디에 돈을 썼고 어디서 새는지 보여주는 웹 프로토타입.
+기준 문서는 `plan.md`다. `docs/`는 `plan.md`를 옮긴 것이며, 서로 다르면 `plan.md`를 따르고 `docs/`를 고친다.
 
 ## 기술 스택
-- {프레임워크 (예: Next.js 15)}
-- {언어 (예: TypeScript strict mode)}
-- {스타일링 (예: Tailwind CSS)}
+- Next.js 16 (App Router, `src/`), React 19, TypeScript strict
+- Tailwind CSS 4, Pretendard, 직접 그린 SVG/CSS 차트
+- Papa Parse, Zod, Vitest
+- Supabase (Google 로그인, Postgres), Claude Opus 5.5 (`claude-opus-5-5`), Polar 샌드박스, Vercel
 
 ## 아키텍처 규칙
-- CRITICAL: {절대 지켜야 할 규칙 1 (예: 모든 API 로직은 app/api/ 라우트 핸들러에서만 처리)}
-- CRITICAL: {절대 지켜야 할 규칙 2 (예: 클라이언트 컴포넌트에서 직접 외부 API를 호출하지 말 것)}
-- {일반 규칙 (예: 컴포넌트는 components/ 폴더에, 타입은 types/ 폴더에 분리)}
+- CRITICAL: 이 저장소는 공개다. API 키, 실제 거래 내역, 개인정보를 코드·테스트·커밋에 넣지 마라. 테스트 데이터는 지어낸 값만 쓴다.
+- CRITICAL: 외부 서비스(Supabase, Claude, Polar)는 서버에서만 부른다. `src/services/` 파일은 `import "server-only"`로 시작한다.
+- CRITICAL: 사용자 ID는 서버 세션에서만 얻는다. 거래, AI, 결제 기능은 실행 전에 로그인과 초대 목록을 확인한다.
+- CRITICAL: CSV 원본, 이체 상대 이름, 카드·계좌번호를 서버나 AI로 보내지 마라.
+- CRITICAL: 금액 계산과 탐지는 코드가 한다. AI는 가맹점 분류와 문장 작성만 한다.
+- CRITICAL: Pro 내용은 서버에서 뺀 뒤 화면에 보낸다. Pro 요약은 어디에도 저장하지 않는다.
+- 의존 방향은 `app → services → lib → types` 한쪽이다.
+- 환경 변수는 요청 시점에 읽는다. 키가 없어도 빌드되고, 키가 없는 기능은 mock으로 동작해야 한다.
+- 거래 내용과 AI 요청을 로그에 남기지 않는다.
 
 ## 개발 프로세스
-- CRITICAL: 새 기능 구현 시 반드시 테스트를 먼저 작성하고, 테스트가 통과하는 구현을 작성할 것 (TDD)
+- CRITICAL: 새 기능 구현 시 반드시 테스트를 먼저 작성하고, 테스트가 통과하는 구현을 작성할 것 (TDD). 테스트 파일이 없으면 훅이 구현 파일 작성을 막는다.
+- 각 단계는 lint, build, test를 모두 통과해야 끝난다. 통과하면 Vercel CLI로 배포한다.
+- `git push`는 사용자에게 확인받은 뒤에만 한다.
 - 커밋 메시지는 conventional commits 형식을 따를 것 (feat:, fix:, docs:, refactor:)
 
 ## 명령어
