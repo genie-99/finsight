@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { readFile, readdir } from "node:fs/promises";
 import { promisify } from "node:util";
 import { PGlite } from "@electric-sql/pglite";
-import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 const a = "00000000-0000-4000-8000-000000000001";
 const b = "00000000-0000-4000-8000-000000000002";
@@ -273,3 +273,111 @@ it.runIf(dockerImage)("PostgreSQL 연결 10개가 경합해도 한 시도만 열
     await docker("rm", "-fv", container).catch(() => {});
   }
 }, 45000);
+
+describe("카드 연결 저장소", () => {
+  const terms = "2026-12-08";
+  const workerSession = session(a, serverKey) + `; set request.jwt.claims = '{"app_metadata":{"finsight_card_worker":true}}'`;
+  const memberSession = (user = a) => session(user, serverKey) + "; set request.jwt.claims = '{}'";
+  async function connect() {
+    await db.exec(memberSession() + `; insert into profiles(user_id,terms_version) values ('${a}','${terms}')
+      on conflict(user_id) do update set terms_version = excluded.terms_version`);
+    return (await sql<{ id: string }>("select connect_virtual_card($1) as id", [terms]))[0].id;
+  }
+  const list = () => sql("select * from list_sync_cards(null,$1)", [terms]);
+  const events = [{ event_key: "approval:first", occurred_on: "2026-12-01", merchant: "예시 영상 구독", amount_krw: 20000, category: "문화·여가", subscription_kind: "영상" }];
+  function apply(id: string, cursor: number, rows = events, status = "active") {
+    return sql("select apply_card_collection($1,$2,$3,$4,$5,$6) as saved",
+      [id, cursor, cursor + 1, JSON.stringify(rows), status, terms]);
+  }
+  it("정기 수집은 회원별 동의와 작업 증명을 확인하고 승인·취소의 반복 전송을 한 번씩만 저장한다", async () => {
+    const id = await connect();
+    await expect(list()).rejects.toMatchObject({ code: "42501" });
+    await db.exec(workerSession);
+    expect(await list()).toContainEqual({ id });
+    const cancel = { ...events[0], event_key: "cancel:first-part", amount_krw: -5000 };
+    expect(await apply(id, 0)).toEqual([{ saved: true }]);
+    expect(await apply(id, 0)).toEqual([{ saved: false }]);
+    await apply(id, 1, [events[0], cancel, cancel]);
+    await apply(id, 2, [cancel]);
+    expect(await amounts()).toEqual(expect.arrayContaining([{ amount_krw: 20000 }, { amount_krw: -5000 }]));
+    expect(await amounts()).toHaveLength(2);
+    await db.exec(memberSession());
+    expect(await sql("select distinct category, subscription_kind from transactions")).toEqual([{ category: "문화·여가", subscription_kind: "영상" }]);
+    await db.exec(memberSession(b));
+    expect(await sql("select id from card_connections")).toEqual([]);
+    expect(await sql("select disconnect_card($1) as changed", [id])).toEqual([{ changed: false }]);
+    await db.exec(memberSession());
+    await erase();
+  });
+
+  it("한 회원의 카드 연결 두 건은 같은 이벤트 번호를 받아도 서로의 동의·금액에 영향을 주지 않는다", async () => {
+    const first = await connect();
+    const [{ id: second }] = await sql<{ id: string }>("select connect_virtual_card($1, $2) as id", [terms, "example-transit"]);
+    expect(first).not.toBe(second);
+    await db.exec(workerSession);
+    await apply(first, 0);
+    await apply(second, 0);
+    expect(await amounts()).toHaveLength(2);
+    await db.exec(memberSession());
+    await db.query("select disconnect_card($1)", [first]);
+    await db.exec(workerSession);
+    expect(await list()).toEqual([{ id: second }]);
+    expect(await apply(first, 1)).toEqual([{ saved: false }]);
+    await db.exec(memberSession());
+    await erase();
+  });
+
+  it("카드 연결을 다시 동의하면 이전 동의의 저장은 막고 같은 이벤트는 이어서 한 번만 센다", async () => {
+    const original = await connect();
+    await db.exec(workerSession);
+    await apply(original, 0);
+    expect(await connect()).toBe(original);
+    await db.query("select disconnect_card($1)", [original]);
+    const renewed = await connect();
+    expect(renewed).not.toBe(original);
+    await db.exec(workerSession);
+    expect(await apply(original, 1)).toEqual([{ saved: false }]);
+    expect(await apply(renewed, 0)).toEqual([{ saved: true }]);
+    expect(await amounts()).toEqual([{ amount_krw: 20000 }]);
+    await db.exec(memberSession());
+    await erase();
+  });
+
+  it("정기 수집 서버 증명과 작업 전용 JWT 중 하나만 있으면 카드 조회·저장을 거절한다", async () => {
+    const id = await connect();
+    for (const credentials of [memberSession(), workerSession + "; set request.headers = '{}'"]) {
+      await db.exec(credentials);
+      await expect(list()).rejects.toMatchObject({ code: "42501" });
+      await expect(apply(id, 0)).rejects.toMatchObject({ code: "42501" });
+    }
+    await db.exec(memberSession());
+    await erase();
+  });
+
+  it.each(["disconnect", "expired", "scope", "terms", "deleted", "provider-revoked"])(
+    "자동 수집 시작 후 %s 상태가 되면 늦은 저장과 다음 수집을 중단한다", async reason => {
+      const id = await connect();
+      await db.exec(workerSession);
+      expect(await list()).toContainEqual({ id });
+      await db.exec(memberSession());
+      if (reason === "disconnect") await db.query("select disconnect_card($1)", [id]);
+      if (reason === "deleted") await erase();
+      if (reason === "terms") await db.exec("update profiles set terms_version='old'");
+      if (reason === "scope") {
+        await db.exec("reset role");
+        await db.query("update card_connections set scope=array['approvals'] where id=$1", [id]);
+      }
+      if (reason === "expired") {
+        await db.exec("reset role");
+        await db.query("update card_connections set expires_at=now() where id=$1", [id]);
+      }
+      await db.exec(workerSession);
+      if (reason === "provider-revoked") await apply(id, 0, [], "revoked");
+      expect(await apply(id, 0)).toEqual([{ saved: false }]);
+      expect(await amounts()).toEqual([]);
+      expect(await list()).not.toContainEqual({ id });
+      await db.exec(memberSession());
+      await erase();
+    },
+  );
+});

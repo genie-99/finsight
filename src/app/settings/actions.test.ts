@@ -143,3 +143,26 @@ it.each([
   vi.mocked(createCheckoutSession).mockRejectedValue(new BillingError(reason));
   await expect(openCheckout()).rejects.toMatchObject(goesTo(path));
 });
+
+it("카드 연결은 정기 전송을 선택하지 않았거나 서비스가 닫혀 있으면 저장하지 않는다", async () => {
+  const { connectVirtualCard } = await import("./actions");
+  const { rpc } = signedIn();
+  vi.stubEnv("CARD_SYNC_PROVIDER", "virtual");
+  const form = new FormData();
+  await expect(connectVirtualCard(form)).rejects.toMatchObject(goesTo("/settings?card=consent"));
+  form.set("recurring", "on");
+  await expect(connectVirtualCard(form)).rejects.toMatchObject(goesTo("/settings?card=unavailable"));
+  expect(rpc).not.toHaveBeenCalled();
+});
+
+it("카드 연결 해제는 공개 중단 중에도 로그인한 본인의 연결 번호만 DB에서 대조한다", async () => {
+  const { disconnectCard } = await import("./actions");
+  const { rpc } = signedIn();
+  rpc.mockResolvedValue({ data: true, error: null });
+  const id = crypto.randomUUID();
+  const form = new FormData();
+  form.set("connection", id);
+  form.set("user_id", "untrusted");
+  await expect(disconnectCard(form)).rejects.toMatchObject(goesTo("/settings?card=disconnected"));
+  expect(rpc).toHaveBeenCalledWith("disconnect_card", { p_id: id });
+});

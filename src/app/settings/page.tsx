@@ -5,18 +5,22 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PageBar } from "@/components/ui/page-bar";
 import { TopNav } from "@/components/ui/top-nav";
-import { getBillingForRead, type BillingView } from "@/services/billing";
+import { getMemberSession, type MemberSession } from "@/services/auth";
+import { previewCollections, virtualCards, virtualEnvironment, virtualProviderEnabled } from "@/services/card-provider";
+import { readMemberCards } from "@/services/card-sync";
+import { readMemberBilling, type BillingView } from "@/services/billing";
 import { isServiceOpen } from "@/services/config";
 import { mockDashboard } from "@/services/mock";
 import { hasSupabaseConfig } from "@/services/supabase";
 import { signOut } from "../login/actions";
-import { deleteSavedData, openCheckout, openPortal, withdrawAccount } from "./actions";
+import { VirtualCardDemo } from "./virtual-card-demo";
+import { connectVirtualCard, disconnectCard, deleteSavedData, openCheckout, openPortal, withdrawAccount } from "./actions";
 import "@/components/account/account.css";
 
 export const metadata: Metadata = { title: "설정" };
 export const dynamic = "force-dynamic";
 
-type Props = { searchParams: Promise<{ plan?: string | string[]; billing?: string | string[]; account?: string | string[] }> };
+type Props = { searchParams: Promise<{ plan?: string | string[]; billing?: string | string[]; account?: string | string[]; card?: string | string[] }> };
 
 function BillingCard({ view, notice, serviceOpen }: { view: BillingView; notice?: string | string[]; serviceOpen: boolean }) {
   const verified = view.status === "verified";
@@ -60,13 +64,61 @@ function BillingCard({ view, notice, serviceOpen }: { view: BillingView; notice?
   );
 }
 
+const cardTime = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul", dateStyle: "long", timeStyle: "short",
+});
+
+async function cardControls(member: MemberSession | null, open: boolean) {
+  if (!virtualEnvironment()) return null;
+  if (!member) return <VirtualCardDemo collections={previewCollections()} />;
+  let cards;
+  try {
+    cards = await readMemberCards(member);
+  } catch {
+    return <p role="alert">카드 연결 상태를 확인하지 못했어요. 잠시 뒤 다시 확인해 주세요.</p>;
+  }
+  const available = virtualCards.filter(({ ref }) => !cards.some(card => card.ref === ref && card.active));
+  return <>
+    {cards.map(card => <div className="mt-4" key={card.id}>
+      <h3>{virtualCards.find(({ ref }) => ref === card.ref)?.label}</h3>
+      <p>{card.active ? "승인·취소 정기 전송에 동의했어요." : "정기 전송이 중단됐어요."}</p>
+      {card.active && <p>동의 만료 · {cardTime.format(new Date(card.expiresAt))}</p>}
+      <p>마지막 수집 · {card.lastCollectedAt ? cardTime.format(new Date(card.lastCollectedAt)) :
+        card.active ? "첫 수집 대기 중" : "수집 이력 없음"}</p>
+      {card.active && <form action={disconnectCard}>
+        <input type="hidden" name="connection" value={card.id} />
+        <Button type="submit" size="sm" variant="secondary">가상 카드 연결 해제</Button>
+      </form>}
+    </div>)}
+    {open && virtualProviderEnabled() && available.length > 0 && <form className="mt-4" action={connectVirtualCard}>
+      <label>가상 카드 선택 <select className="min-h-11 rounded-md border px-2" name="card_ref">
+        {available.map(card => <option key={card.ref} value={card.ref}>{card.label}</option>)}
+      </select></label>
+      <label className="account-check"><input type="checkbox" name="recurring" required />
+        선택한 가상 카드의 승인·취소 예시 내역을 30일간 매일 받는 데 동의해요.</label>
+      <Button type="submit" size="sm">가상 카드 연결</Button>
+    </form>}
+  </>;
+}
+
 export default async function Settings({ searchParams }: Props) {
   const query = await searchParams;
   const configured = hasSupabaseConfig();
-  const billing = configured ? await getBillingForRead() : null;
-  if (configured && !billing) redirect("/login");
+  const member = configured ? await getMemberSession() : null;
+  if (configured && !member) redirect("/login");
+  const billing = member ? await readMemberBilling(member) : null;
   const preview = configured ? null : mockDashboard(query);
   const serviceOpen = isServiceOpen();
+  const cardPanel = <Card>
+    <h2>카드 자동 연결</h2>
+    <p id="card-partner-status">국내 카드사와의 제휴를 준비하고 있어요. 현재 실카드는 연결할 수 없어요.</p>
+    <Button size="sm" variant="secondary" disabled aria-describedby="card-partner-status">실카드 연결</Button>
+    {query.card === "error" && <p role="alert">카드 연결 변경을 마치지 못했어요. 상태를 확인하고 다시 시도해 주세요.</p>}
+    {query.card === "consent" && <p role="alert">정기 전송에 동의해 주세요.</p>}
+    {query.card === "unavailable" && <p role="status">지금은 새 카드를 연결할 수 없어요.</p>}
+    {query.card === "disconnected" && <p role="status">정기 전송 동의를 철회했어요.</p>}
+    {await cardControls(member, serviceOpen)}
+  </Card>;
   return (
     <>
       <TopNav signedIn plan={preview?.plan} />
@@ -75,6 +127,7 @@ export default async function Settings({ searchParams }: Props) {
         {preview && (
           <div className="settings-cards">
             <p className="settings-notice">미리보기에서는 유료 결제를 할 수 없어요.</p>
+            {cardPanel}
             <SettingsCards
               serviceOpen={serviceOpen}
               uploadQuota={preview.uploadQuota}
@@ -85,13 +138,14 @@ export default async function Settings({ searchParams }: Props) {
         )}
         {billing && (
           <div className="settings-cards">
-            {!serviceOpen && <p className="settings-notice">지금은 구독 취소, 데이터 삭제, 탈퇴만 할 수 있어요.</p>}
+            {!serviceOpen && <p className="settings-notice">지금은 구독 취소, 카드 연결 해제, 데이터 삭제, 탈퇴만 할 수 있어요.</p>}
             <Card>
               <h1 className="card-title">내 계정</h1>
               <form action={signOut}>
                 <Button type="submit" size="sm" variant="secondary">로그아웃</Button>
               </form>
             </Card>
+            {cardPanel}
             <BillingCard view={billing} notice={query.billing} serviceOpen={serviceOpen} />
             <Card>
               <h2>데이터</h2>

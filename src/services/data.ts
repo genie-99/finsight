@@ -37,7 +37,7 @@ export class StorageError extends Error {
   }
 }
 
-function storageProof() {
+export function storageProof() {
   const key = process.env.FINSIGHT_STORAGE_KEY?.trim();
   if (!key) throw new StorageError("unconfigured");
   // 원본 저장 키는 서버에만 두고 DB는 파생값의 지문을 확인한다.

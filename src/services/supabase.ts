@@ -1,5 +1,6 @@
 import "server-only";
 import { createServerClient, type CookieMethodsServer } from "@supabase/ssr";
+import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 
 function configuration() {
@@ -10,6 +11,14 @@ function configuration() {
 
 export function hasSupabaseConfig() {
   return configuration() !== null;
+}
+
+// 발급자가 role=authenticated, app_metadata.finsight_card_worker=true로 서명한 작업 JWT를 사용한다.
+export function createCardWorkerClient() {
+  const config = configuration();
+  const token = process.env.FINSIGHT_CARD_WORKER_JWT?.trim();
+  if (!config || !token) throw new Error("정기 수집 자격 증명을 확인해 주세요.");
+  return createClient(config.url, config.key, { accessToken: async () => token });
 }
 
 // 구독을 해지하기 전에 탈퇴 설정을 확인하고, 검증된 회원 한 명의 삭제만 허용한다.

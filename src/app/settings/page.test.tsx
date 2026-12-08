@@ -140,3 +140,20 @@ it.each([
   const html = renderToStaticMarkup(await Settings({ searchParams: Promise.resolve({ account }) }));
   expect(html).toContain(`role="${role}">${message}`);
 });
+
+it("카드 연결은 키 없는 미리보기에서 가상 카드로 체험하고 실카드 제휴 상태를 알린다", async () => {
+  vi.stubEnv("VERCEL_ENV", "preview");
+  const html = await settings();
+  expect(html).toMatch(/<button[^>]*disabled[^>]*>실카드 연결<\/button>/);
+  expect(html).toContain("제휴");
+  expect(html).toContain("가상 카드 연결");
+  expect(html).toContain("예시");
+});
+
+it("카드 연결은 운영에서 가상 제공자를 선택해도 체험과 회원 연결을 차단한다", async () => {
+  vi.stubEnv("VERCEL_ENV", "production");
+  vi.stubEnv("CARD_SYNC_PROVIDER", "virtual");
+  const html = await settings();
+  expect(html).toContain("실카드 연결");
+  expect(html).not.toContain("가상 카드 연결");
+});
