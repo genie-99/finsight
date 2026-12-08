@@ -2,7 +2,7 @@ import { createHash, createHmac, randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ClassifiedTransaction } from "@/types/transaction";
-import { deleteAllData, failAiAttempt, replaceTransactions, saveInsight, startAiAttempt } from "./data";
+import { deleteAllData, failAiAttempt, readMemberTransactions, replaceTransactions, saveInsight, startAiAttempt } from "./data";
 
 const auth = vi.hoisted(() => ({ access: vi.fn(), member: vi.fn() }));
 vi.mock("./auth", () => ({ getAccess: auth.access, getMemberSession: auth.member }));
@@ -38,6 +38,29 @@ it("AI 키가 없어도 저장 증명을 만들고 저장 키가 없으면 요�
   vi.stubEnv("ANTHROPIC_API_KEY", seed);
   await expect(startAiAttempt("free", upload)).rejects.toMatchObject({ status: 503 });
   expect(requests).toHaveLength(1);
+});
+
+it("안정된 순서로 본인 거래의 마지막 페이지까지 읽고 뒷 페이지 오류를 빈 결과로 삼지 않는다", async () => {
+  const urls: URL[] = [];
+  const row = { occurred_on: "2026-11-01", merchant: "가상상점", amount_krw: 5000,
+    category: "기타", subscription_kind: null, source: "가상 별칭" };
+  const client = createClient("https://synthetic.invalid", "synthetic-publishable", {
+    auth: { persistSession: false }, global: { fetch: async input => {
+      const url = new URL(String(input));
+      urls.push(url);
+      if (url.searchParams.get("offset") === "1000") return response;
+      return Response.json(Array.from({ length: 1000 }, () => row));
+    } },
+  });
+  response = Response.json([{ ...row, amount_krw: -1000 }]);
+  const member = { client, userId: id };
+  const rows = await readMemberTransactions(member);
+  expect(rows).toHaveLength(1001);
+  expect(rows.at(-1)).toEqual({ occurredOn: row.occurred_on, merchant: row.merchant, amountKrw: -1000,
+    category: "기타", subscriptionKind: null, source: row.source });
+  expect(urls.every(url => url.searchParams.get("user_id") === "eq." + id && url.searchParams.get("order") === "id.asc")).toBe(true);
+  response = Response.json({ code: "XX000" }, { status: 400 });
+  await expect(readMemberTransactions(member)).rejects.toMatchObject({ status: 500 });
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks(); });
 

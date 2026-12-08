@@ -190,3 +190,64 @@ it("구독이 없는 회원의 탈퇴 전 확인은 외부 쓰기 없이 끝난�
   await expect(cancelSubscriptionsBeforeDeletion()).resolves.toBeUndefined();
   expect(http).toHaveBeenCalledTimes(1);
 });
+
+it.each([
+  ["http://127.0.0.1:54321", "free"],
+  ["http://localhost:54321", "free"],
+  ["http://[::1]:54321", "free"],
+  ["https://localhost.example", null],
+  ["https://development.example", null],
+] as const)("결제 설정이 모두 비어 있을 때 로컬 Supabase만 무료 분석을 허용한다 (%s)", async (url, plan) => {
+  vi.stubEnv("VERCEL_ENV", undefined);
+  vi.stubEnv("SUPABASE_URL", url);
+  vi.stubEnv("POLAR_ACCESS_TOKEN", "");
+  vi.stubEnv("POLAR_PRO_PRODUCT_ID", "");
+  if (plan) await expect(requirePlanForWrite()).resolves.toBe(plan);
+  else await expect(requirePlanForWrite()).rejects.toMatchObject({ status: 503 });
+  await expect(createCheckoutSession(app)).rejects.toMatchObject({ reason: "unconfigured" });
+  await expect(createPortalSession(app)).rejects.toMatchObject({ reason: "unconfigured" });
+  expect(http).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["production", "sandbox", "", "", 401, 503],
+  ["preview", "sandbox", "", "", 401, 200],
+  ["preview", "sandbox", "", "", 405, 503],
+  ["preview", "production", "", "", 401, 503],
+  ["preview", "sandbox", "fixture", "", 401, 503],
+  ["preview", "sandbox", "", "fixture", 401, 503],
+] as const)("미리보기 보호와 결제 설정을 확인한다 (%s, %s, %s, %s, %i)", async (env, server, token, productId, probe, status) => {
+  vi.stubEnv("VERCEL_ENV", env);
+  vi.stubEnv("VERCEL_URL", "fixture-preview.vercel.app");
+  vi.stubEnv("POLAR_SERVER", server);
+  vi.stubEnv("POLAR_ACCESS_TOKEN", token);
+  vi.stubEnv("POLAR_PRO_PRODUCT_ID", productId);
+  vi.stubEnv("SUPABASE_URL", "http://localhost:54321");
+  http.mockResolvedValue(new Response(null, { status: probe, headers: { server: "Vercel" } }));
+  const origin = "https://fixture-preview.vercel.app";
+  const lookup = requirePlanForWrite(origin);
+  if (status === 200) {
+    await expect(lookup).resolves.toBe("free");
+    const [url, init] = http.mock.calls[0];
+    expect(String(url)).toBe(origin + "/api/analyses");
+    expect(init?.method).toBe("HEAD");
+    expect(new Headers(init?.headers).has("cookie")).toBe(false);
+    await expect(requirePlanForWrite("https://other.example")).rejects.toMatchObject({ status: 503 });
+  } else await expect(lookup).rejects.toMatchObject({ status: 503 });
+});
+
+it.each([
+  ["https://vercel.com/sso-api?next=example", true],
+  ["https://vercel.com/other", false],
+  ["https://other.example/sso-api", false],
+] as const)("보호된 배포에서 관찰한 Vercel SSO 이동만 무료 테스트 요금제를 허용한다 (%s)", async (location, allowed) => {
+  vi.stubEnv("VERCEL_ENV", "preview");
+  vi.stubEnv("VERCEL_URL", "fixture-preview.vercel.app");
+  vi.stubEnv("POLAR_SERVER", "sandbox");
+  vi.stubEnv("POLAR_ACCESS_TOKEN", "");
+  vi.stubEnv("POLAR_PRO_PRODUCT_ID", "");
+  http.mockResolvedValue(new Response(null, { status: 302, headers: { server: "Vercel", location } }));
+  const lookup = requirePlanForWrite("https://fixture-preview.vercel.app");
+  if (allowed) await expect(lookup).resolves.toBe("free");
+  else await expect(lookup).rejects.toMatchObject({ status: 503 });
+});

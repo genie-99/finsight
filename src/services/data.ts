@@ -1,6 +1,7 @@
 import "server-only";
 import { createHmac } from "node:crypto";
 import { maskSensitiveNumbers } from "@/lib/masking";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AnalysisRequest } from "@/types/api";
 import type { Insight, Plan } from "@/types/dashboard";
 import type { ClassifiedTransaction } from "@/types/transaction";
@@ -87,6 +88,22 @@ export async function replaceTransactions(id: string, statement: Statement, rows
 
 export async function saveInsight(id: string, { month, summary, tips }: Pick<Insight, "month" | "summary" | "tips">) {
   await storageRpc("save_insight", { p_attempt: id, p_month: month, p_body: { summary, tips } });
+}
+
+export async function readMemberTransactions({ client, userId }: { client: SupabaseClient; userId: string }) {
+  const rows: ClassifiedTransaction[] = [];
+  const pageSize = 1000;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await client.from("transactions")
+      .select("source,occurred_on,merchant,amount_krw,category,subscription_kind")
+      .eq("user_id", userId).order("id").range(offset, offset + pageSize - 1);
+    if (error || !data) throw new StorageError("database");
+    for (const row of data) {
+      rows.push({ source: row.source, occurredOn: row.occurred_on, merchant: row.merchant,
+        amountKrw: row.amount_krw, category: row.category, subscriptionKind: row.subscription_kind });
+    }
+    if (data.length < pageSize) return rows;
+  }
 }
 
 export async function failAiAttempt(id: string) {

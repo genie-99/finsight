@@ -1,8 +1,22 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import Upload from "./page";
+import * as auth from "@/services/auth";
 
 afterEach(() => vi.unstubAllEnvs());
+
+it.each([["", "로컬 규칙"], ["synthetic-test-only", "Claude"]] as const)(
+  "동의를 마친 회원에게 현재 분류 방식 %s을 표시한다", async (key, label) => {
+    const access = vi.spyOn(auth, "getMemberPageAccess").mockResolvedValue({ status: "ready" });
+    vi.stubEnv("ANTHROPIC_API_KEY", key);
+    vi.stubEnv("VERCEL_ENV", undefined);
+    try {
+      expect(renderToStaticMarkup(await Upload({ searchParams: Promise.resolve({}) }))).toContain(label);
+    } finally {
+      access.mockRestore();
+    }
+  },
+);
 
 it("공개 전 요청은 업로드 영역을 렌더링하기 전에 샘플로 보낸다", async () => {
   vi.stubEnv("SERVICE_OPEN", "false");

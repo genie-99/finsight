@@ -122,8 +122,37 @@ async function subscriptionForWrite() {
   return { config, items, userId: access.userId };
 }
 
-export async function requirePlanForWrite(): Promise<Plan> {
-  return planOf((await subscriptionForWrite()).items);
+async function allowsTestPlan(origin?: string): Promise<boolean> {
+  if (process.env.POLAR_ACCESS_TOKEN?.trim() || process.env.POLAR_PRO_PRODUCT_ID?.trim() ||
+      (process.env.POLAR_SERVER ?? "sandbox") !== "sandbox") return false;
+  const environment = process.env.VERCEL_ENV;
+  if (environment === "preview") {
+    const hosts = [process.env.VERCEL_URL, process.env.VERCEL_BRANCH_URL];
+    if (!origin || !hosts.some(host => host && origin === "https://" + host)) return false;
+    // 별칭별로 보호 예외가 있을 수 있다. 쿠키 없이 같은 주소를 조회해 배포 보호를 확인한다.
+    try {
+      const result = await fetch(origin + "/api/analyses", {
+        method: "HEAD", credentials: "omit", redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(5000),
+      });
+      if (result.headers.get("server")?.toLowerCase() !== "vercel") return false;
+      if (result.status === 401) return true;
+      const login = URL.parse(result.headers.get("location") ?? "");
+      return result.status === 302 && login?.origin === "https://vercel.com" && login.pathname === "/sso-api";
+    } catch {
+      return false;
+    }
+  }
+  if ((environment && environment !== "development") || process.env.NODE_ENV === "production") return false;
+  const db = URL.parse(process.env.SUPABASE_URL ?? "");
+  return !!db && ["https:", "http:"].includes(db.protocol) && ["localhost", "127.0.0.1", "[::1]"].includes(db.hostname);
+}
+
+export async function requirePlanForWrite(origin?: string): Promise<Plan> {
+  const access = await getAccess();
+  if (access.status !== "ready") throw new BillingError(access.status);
+  if (await allowsTestPlan(origin)) return "free";
+  const config = configuration();
+  return planOf(await subscriptions(config, access.userId));
 }
 
 async function hostedSession(config: Config, path: string, body: object, field: "url" | "customer_portal_url") {

@@ -29,7 +29,10 @@
     {
       "step": 3,
       "name": "analysis-insights",
-      "status": "pending"
+      "status": "completed",
+      "started_at": "2026-12-08T19:56:13+0900",
+      "completed_at": "2026-12-08T20:08:25+0900",
+      "summary": "가린 가맹점 최대 500개 분류, 개발용 로컬 분류와 프로 월별 요약 API를 구현했다. 로컬 Supabase HTTP로 저장·성공 기록과 401·403·429를 확인했으며 지정 테스트 139개, 전체 380개, lint·build를 통과했다. 실제 Claude 호출과 비용 측정은 외부 실증 대기."
     },
     {
       "step": 4,
