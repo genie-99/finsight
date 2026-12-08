@@ -7,6 +7,7 @@ import { SplitTitle } from "@/components/ui/split-title";
 import { findingText } from "@/lib/finding-text";
 import { formatDate, formatKrw, formatMonth, formatMonthDay, formatYearMonth } from "@/lib/format";
 import type { DashboardView, Finding, Plan, Quota } from "@/types/dashboard";
+import { InsightButton } from "./insight-button";
 import { CategoryBars, TrendBars } from "./spending-charts";
 import styles from "./dashboard.module.css";
 
@@ -106,7 +107,7 @@ function remaining(quota: Quota) {
   return `이번 달 ${Math.max(0, quota.limit - quota.used)}회 남음`;
 }
 
-function Summary({ view, upgradeLink }: SectionProps) {
+function Summary({ view, upgradeLink, member }: SectionProps & { member: boolean }) {
   return (
     <Section>
       <div className={`reading ${styles.summary}`}>
@@ -132,9 +133,13 @@ function Summary({ view, upgradeLink }: SectionProps) {
               <time dateTime={view.insight.createdOn}>{formatDate(view.insight.createdOn)}</time>
             </p>
           </>
-        ) : (
+        ) : null}
+        {view.plan === "pro" && (member || !view.insight) && (
           <div className="actions">
-            <Button disabled>요약 만들기</Button>
+            {member ? (
+              <InsightButton month={view.month} hasInsight={Boolean(view.insight)}
+                remaining={view.insightQuota.limit - view.insightQuota.used} />
+            ) : <Button disabled>요약 만들기</Button>}
             <span className="caption">{remaining(view.insightQuota)}</span>
           </div>
         )}
@@ -189,7 +194,7 @@ export function Dashboard(props: DashboardProps) {
           </Card>
         </div>
       </Section>
-      <Summary view={view} upgradeLink={upgradeLink} />
+      <Summary view={view} upgradeLink={upgradeLink} member={props.basePath === "/dashboard"} />
     </>
   );
 }

@@ -51,7 +51,7 @@ it("달을 바꿔도 주소의 다른 설정을 유지하며 요약의 출처와
   expect(html).toContain("확인할 결제 5건.");
   expect(html).toContain("AI가 작성했어요");
   expect(html).toContain("2026년 12월 1일");
-  expect(render(sampleDashboard("pro", "2026-07"))).toMatch(
+  expect(render(sampleDashboard("pro", "2026-07"), "pro")).toMatch(
     /<button[^>]*disabled[^>]*>요약 만들기<\/button>/,
   );
 });
@@ -83,4 +83,12 @@ it("지출 차이가 없을 때는 비교 기간에 맞는 문장으로 알린�
   expect(render({ ...free, comparison: { previousMonth: "2026-10", diffKrw: 0, untilDay: 8 } })).toContain(
     "지난달 8일까지와 같아요.",
   );
+});
+
+
+it("회원 대시보드에서만 남은 월 요약 횟수를 사용해 생성하거나 다시 만든다", () => {
+  const saved = sampleDashboard("pro");
+  expect(render(saved)).toContain("요약 다시 만들기");
+  expect(render(saved, "pro")).not.toContain("요약 다시 만들기");
+  expect(render({ ...saved, insight: null })).toMatch(/<button(?![^>]*disabled)[^>]*>요약 만들기<\/button>/);
 });
