@@ -82,6 +82,14 @@ supabase/migrations/0001_init.sql
 
 서버는 저장을 시작하거나 결과를 쓸 때 세션 JWT와 별도의 저장 증명을 보낸다. 운영자는 서버 전용 환경 변수 `FINSIGHT_STORAGE_KEY`에 환경별 무작위 값을 설정한다. 그 값을 키로 하고 `finsight/analysis-storage/v1`을 메시지로 한 HMAC-SHA256의 소문자 hex 문자열을 UTF-8로 다시 SHA-256 해시한다. 이 지문만 DB 소유자 권한으로 `finsight_private.storage_config(singleton, proof_sha256)`의 `true` 행에 등록한다. 저장 키를 교체할 때 지문도 갱신한다. 사용자 세션만으로는 분석 결과나 요금제 한도를 지정할 수 없다.
 
+## 카드 연결과 정기 수집
+
+설정에서 가상 카드의 승인·취소 정기 전송에 동의하면 서버가 회원 세션으로 연결을 등록한다. 로컬과 미리보기의 `CARD_SYNC_PROVIDER=virtual`은 합성 데이터 전용이다. 실제 제휴 서비스가 결정되면 제공자가 발급한 동의, 갱신·철회 및 이벤트 식별 규격을 `src/services/card-provider.ts`의 수집 경계에 연결한다.
+
+`GET /api/cron/card-sync`는 `CRON_SECRET` Bearer 인증을 확인한다. 서버는 쿠키 없이 `FINSIGHT_CARD_WORKER_JWT`와 저장 증명을 사용한다. 이 JWT는 해당 **개발용** Supabase에서 발급한 `authenticated` 역할의 작업자 토큰이며 서명된 `app_metadata.finsight_card_worker=true`가 필요하다. 운영자가 만료 전에 토큰을 교체한다. `SUPABASE_SECRET_KEY`는 탈퇴에만 사용한다. 동의가 만료·철회되면 저장 직전에도 확인해 늦은 응답을 버린다.
+
+배포 스케줄은 매일 한국 시각 오전 9시다. Vercel은 운영 배포에서 예약 작업을 호출한다. 개발 환경에서는 같은 경로를 로컬 예약 작업으로 호출해 브라우저나 명세서 파일 없이 돌아가는 서버 수집을 검증한다. 보호된 미리보기의 설정 화면에서는 지어낸 예시 시각과 합계로 동작을 체험할 수 있다. [Vercel Cron 설정](https://vercel.com/docs/project-configuration/vercel-json)
+
 ## AI 사용 규칙
 
 - 분류에는 가맹점 이름만, 요약에는 코드가 계산한 집계와 절약 후보만 보낸다.
