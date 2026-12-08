@@ -25,3 +25,5 @@ tsconfig.tsbuildinfo
 **/*.test.tsx
 AGENTS.md
 CLAUDE.md
+supabase/.temp/
+supabase/.branches/

@@ -16,3 +16,5 @@ phases/**/step*-output.json
 
 # 화면 시안 캡처 (공개하지 않음)
 .design/
+supabase/.temp/
+supabase/.branches/
