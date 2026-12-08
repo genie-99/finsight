@@ -1,0 +1,171 @@
+import "server-only";
+import { z } from "zod";
+import type { Plan } from "@/types/dashboard";
+import { getAccess, getMemberSession } from "./auth";
+
+const errors = {
+  anonymous: [401, "다시 로그인해 주세요."],
+  consent: [403, "필수 항목에 동의해 주세요."],
+  closed: [503, "지금은 새 구독을 시작할 수 없어요."],
+  unconfigured: [503, "결제 연결이 준비되지 않아 유료 결제를 할 수 없어요."],
+  unavailable: [503, "구독 상태를 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요."],
+  existing_subscription: [409, "기존 구독을 관리해 주세요."],
+} as const;
+
+export class BillingError extends Error {
+  readonly status: number;
+
+  constructor(readonly reason: keyof typeof errors) {
+    const [status, message] = errors[reason];
+    super(message);
+    this.status = status;
+  }
+}
+
+function configuration() {
+  const token = process.env.POLAR_ACCESS_TOKEN?.trim();
+  const product = process.env.POLAR_PRO_PRODUCT_ID?.trim();
+  const server = process.env.POLAR_SERVER ?? "sandbox";
+  if (!token || !product) throw new BillingError("unconfigured");
+  if (server === "sandbox") {
+    return { token, product, api: "https://sandbox-api.polar.sh/v1", site: "https://sandbox.polar.sh", sandbox: true };
+  }
+  if (server === "production" && process.env.VERCEL_ENV === "production") {
+    return { token, product, api: "https://api.polar.sh/v1", site: "https://polar.sh", sandbox: false };
+  }
+  throw new BillingError("unconfigured");
+}
+type Config = ReturnType<typeof configuration>;
+
+async function request(config: Config, path: string, init: RequestInit = {}): Promise<unknown> {
+  try {
+    const response = await fetch(config.api + path, {
+      ...init,
+      headers: { Authorization: "Bearer " + config.token, ...(init.body && { "Content-Type": "application/json" }) },
+      cache: "no-store", redirect: "error", signal: init.signal ?? AbortSignal.timeout(5000),
+    });
+    if (response.ok) return await response.json();
+  } catch {
+    // 결제사 응답과 세션 주소에는 개인 정보나 인증 토큰이 들어갈 수 있다.
+  }
+  throw new BillingError("unavailable");
+}
+
+const timestamp = z.iso.datetime({ offset: true });
+const subscriptionSchema = z.object({
+  id: z.uuid(), customer: z.object({ external_id: z.string() }), product_id: z.string(),
+  status: z.enum(["active", "trialing", "past_due", "paused", "trial_ended", "incomplete", "incomplete_expired", "canceled", "unpaid"]),
+  ended_at: timestamp.nullable(), ends_at: timestamp.nullable(), current_period_end: timestamp,
+});
+type Subscription = z.infer<typeof subscriptionSchema>;
+const subscriptionsPage = z.object({
+  items: z.array(subscriptionSchema), pagination: z.object({ max_page: z.int().nonnegative() }),
+});
+
+// Polar 구독 목록은 페이지 단위다. 해지로 목록이 바뀌기 전에 대상 전체를 읽는다.
+async function subscriptions(config: Config, userId: string) {
+  const signal = AbortSignal.timeout(5000);
+  const query = new URLSearchParams({ external_customer_id: userId, product_id: config.product, limit: "100" });
+  const result: Subscription[] = [];
+  for (let page = 1; ; page++) {
+    query.set("page", String(page));
+    const parsed = subscriptionsPage.safeParse(await request(config, "/subscriptions/?" + query, { signal }));
+    if (!parsed.success) throw new BillingError("unavailable");
+    for (const sub of parsed.data.items) {
+      if (sub.customer.external_id !== userId) throw new BillingError("unavailable");
+      if (sub.product_id === config.product) result.push(sub);
+    }
+    if (page >= parsed.data.pagination.max_page) return result;
+  }
+}
+
+function hasOpenSubscription(sub: Subscription) {
+  return !sub.ended_at && !["canceled", "unpaid", "incomplete_expired"].includes(sub.status);
+}
+
+function planOf(items: Subscription[]): Plan {
+  const now = Date.now();
+  const active = items.some(sub =>
+    sub.status === "active" && !sub.ended_at && Date.parse(sub.current_period_end) > now &&
+    (!sub.ends_at || Date.parse(sub.ends_at) > now),
+  );
+  return active ? "pro" : "free";
+}
+
+export type BillingView =
+  | { status: "verified"; plan: Plan; canCheckout: boolean; canManage: boolean; sandbox: boolean }
+  | { status: "unconfigured" | "unavailable"; plan: "free" };
+
+export async function getBillingForRead(): Promise<BillingView | null> {
+  const member = await getMemberSession();
+  if (!member) return null;
+  try {
+    const config = configuration();
+    const items = await subscriptions(config, member.userId);
+    return {
+      status: "verified", plan: planOf(items), sandbox: config.sandbox,
+      canCheckout: !items.some(hasOpenSubscription), canManage: items.length > 0,
+    };
+  } catch (error) {
+    if (error instanceof BillingError && (error.reason === "unavailable" || error.reason === "unconfigured")) {
+      return { status: error.reason, plan: "free" };
+    }
+    throw error;
+  }
+}
+
+async function subscriptionForWrite() {
+  const access = await getAccess();
+  if (access.status !== "ready") throw new BillingError(access.status);
+  const config = configuration();
+  const items = await subscriptions(config, access.userId);
+  return { config, items, userId: access.userId };
+}
+
+export async function requirePlanForWrite(): Promise<Plan> {
+  return planOf((await subscriptionForWrite()).items);
+}
+
+async function hostedSession(config: Config, path: string, body: object, field: "url" | "customer_portal_url") {
+  const data = await request(config, path, { method: "POST", body: JSON.stringify(body) });
+  const parsed = z.object({ [field]: z.url() }).safeParse(data);
+  if (!parsed.success) throw new BillingError("unavailable");
+  const url = new URL(parsed.data[field]);
+  if (url.protocol !== "https:" || url.origin !== config.site || url.username || url.password) {
+    throw new BillingError("unavailable");
+  }
+  return url.href;
+}
+
+export async function createCheckoutSession(origin: string) {
+  const { config, items, userId } = await subscriptionForWrite();
+  if (items.some(hasOpenSubscription)) throw new BillingError("existing_subscription");
+  return hostedSession(config, "/checkouts/", {
+    products: [config.product], external_customer_id: userId,
+    success_url: origin + "/settings?billing=returned", return_url: origin + "/settings",
+  }, "url");
+}
+
+export async function createPortalSession(origin: string) {
+  const member = await getMemberSession();
+  if (!member) throw new BillingError("anonymous");
+  return hostedSession(configuration(), "/customer-sessions/", {
+    external_customer_id: member.userId, return_url: origin + "/settings",
+  }, "customer_portal_url");
+}
+
+/** 탈퇴 처리에서 계정 삭제 전에 await 한다. 일부만 해지된 경우 재시도 때 현재 목록을 다시 읽는다. */
+export async function cancelSubscriptionsBeforeDeletion(): Promise<void> {
+  const member = await getMemberSession();
+  if (!member) throw new BillingError("anonymous");
+  const config = configuration();
+  const items = await subscriptions(config, member.userId);
+  for (const sub of items.filter(hasOpenSubscription)) {
+    const response = await request(config, "/subscriptions/" + sub.id, { method: "DELETE" });
+    const revoked = subscriptionSchema.safeParse(response);
+    if (!revoked.success || revoked.data.id !== sub.id || revoked.data.customer.external_id !== member.userId ||
+        revoked.data.product_id !== config.product || hasOpenSubscription(revoked.data)) {
+      throw new BillingError("unavailable");
+    }
+  }
+}

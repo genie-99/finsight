@@ -44,3 +44,74 @@ it("공개를 멈춘 무료 설정에서는 프로 시작 링크를 숨긴다", 
   vi.stubEnv("SERVICE_OPEN", "false");
   expect(await settings()).not.toContain('href="/settings?plan=pro"');
 });
+
+const memberSession = vi.hoisted(() => vi.fn());
+vi.mock("@/services/auth", async original => ({
+  ...await original<typeof import("@/services/auth")>(), getMemberSession: memberSession,
+}));
+
+function realMember() {
+  vi.stubEnv("SUPABASE_URL", "https://fixture.supabase.test");
+  vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "fixture-key");
+  vi.stubEnv("POLAR_ACCESS_TOKEN", "fixture-token");
+  vi.stubEnv("POLAR_PRO_PRODUCT_ID", "fixture-product");
+  vi.stubEnv("POLAR_SERVER", "sandbox");
+  memberSession.mockResolvedValue({ userId: "fixture-member" });
+}
+
+afterEach(() => { vi.unstubAllGlobals(); });
+
+it("키가 없는 미리보기에서 실제 결제가 불가능함을 알린다", async () => {
+  expect(await settings()).toContain("유료 결제를 할 수 없어요");
+});
+
+it("실제 무료 회원에게 가격과 테스트 결제를 표시하고 결제 복귀만으로 프로를 열지 않는다", async () => {
+  realMember();
+  vi.stubEnv("SERVICE_OPEN", "true");
+  vi.stubGlobal("fetch", async () => Response.json({ items: [], pagination: { max_page: 0, total_count: 0 } }));
+  const html = renderToStaticMarkup(await Settings({ searchParams: Promise.resolve({ plan: "pro", billing: "returned" }) }));
+  expect(html).toContain("무료");
+  expect(html).toContain("월 6,900원");
+  expect(html).toContain("테스트 결제");
+  expect(html).toContain("결제를 확인하고 있어요");
+  expect(html).not.toContain("프로 미리보기");
+});
+
+it("구독 조회에 실패하면 설정에 무료와 오류를 표시하고 결제 버튼 대신 관리 포털을 제공한다", async () => {
+  realMember();
+  vi.stubEnv("SERVICE_OPEN", "true");
+  vi.stubGlobal("fetch", async () => new Response(null, { status: 503 }));
+  const html = await settings("pro");
+  expect(html).toContain("무료");
+  expect(html).toContain("구독 상태를 확인하지 못했어요");
+  expect(html).toMatch(/<button[^>]*>구독 관리·취소<\/button>/);
+  expect(html).not.toMatch(/<button[^>]*>[^<]*결제[^<]*<\/button>/);
+});
+
+it("운영을 멈춰도 실제 프로 회원이 설정에서 구독 관리·취소를 찾을 수 있다", async () => {
+  realMember();
+  vi.stubEnv("SERVICE_OPEN", "false");
+  vi.stubGlobal("fetch", async () => Response.json({
+    items: [{ id: "00000000-0000-4000-8000-000000000003", customer: { external_id: "fixture-member" }, product_id: "fixture-product",
+      status: "active", current_period_end: "2099-01-01T00:00:00Z", ends_at: null, ended_at: null }],
+    pagination: { max_page: 1, total_count: 1 },
+  }));
+  const html = await settings();
+  expect(html).toContain("프로");
+  expect(html).toContain("지금은 구독 취소");
+  expect(html).toMatch(/<button[^>]*>구독 관리·취소<\/button>/);
+});
+
+it("구독이 종료된 회원도 공개 중단 중에 구독 관리 포털을 다시 열 수 있다", async () => {
+  realMember();
+  vi.stubEnv("SERVICE_OPEN", "false");
+  vi.stubGlobal("fetch", async () => Response.json({
+    items: [{ id: "00000000-0000-4000-8000-000000000003", customer: { external_id: "fixture-member" },
+      product_id: "fixture-product", status: "canceled", current_period_end: "2020-01-01T00:00:00Z",
+      ends_at: "2020-01-01T00:00:00Z", ended_at: "2020-01-01T00:00:00Z" }],
+    pagination: { max_page: 1, total_count: 1 },
+  }));
+  const html = await settings();
+  expect(html).toContain("무료");
+  expect(html).toMatch(/<button[^>]*>구독 관리·취소<\/button>/);
+});

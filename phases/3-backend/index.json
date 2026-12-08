@@ -21,7 +21,10 @@
     {
       "step": 2,
       "name": "billing",
-      "status": "pending"
+      "status": "completed",
+      "started_at": "2026-12-08T19:48:54+0900",
+      "completed_at": "2026-12-08T19:55:54+0900",
+      "summary": "서버 세션 기준 Polar 구독 조회·결제·관리 포털·탈퇴 전 즉시 해지를 구현하고 조회 장애 시 무료 읽기와 쓰기 차단을 검증했다. 결제 테스트 35개, 설정 테스트 16개, 전체 316개와 lint·build 통과. 실제 Polar 샌드박스 결제는 외부 실증 대기."
     },
     {
       "step": 3,
