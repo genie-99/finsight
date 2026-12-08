@@ -1,3 +1,5 @@
+export const TERMS_VERSION = "2026-12-08";
+
 export const requiredAgreements = [
   { id: "age", label: "만 19세 이상이에요" },
   { id: "terms", label: "이용약관", href: "/terms" },

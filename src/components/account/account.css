@@ -23,11 +23,12 @@
   gap: 12px;
 }
 .account-providers .button {
+  width: 100%;
   border-color: var(--line);
   color: var(--ink);
 }
 
-.account-providers a:hover {
+.account-providers .button:hover {
   border-color: var(--ink);
 }
 .account-guidance {

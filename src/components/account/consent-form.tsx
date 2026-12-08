@@ -3,14 +3,15 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { allRequiredAgreed, requiredAgreements } from "@/lib/consent";
+import { allRequiredAgreed, requiredAgreements, TERMS_VERSION } from "@/lib/consent";
 
-export function ConsentForm() {
+export function ConsentForm({ action }: { action?: (form: FormData) => Promise<void> }) {
   const [checked, setChecked] = useState(() => requiredAgreements.map(() => false));
   const agreed = allRequiredAgreed(checked);
 
   return (
-    <form action="/upload" method="get" className="account-consent">
+    <form action={action ?? "/upload"} method={action ? undefined : "get"} className="account-consent">
+      {action && <input type="hidden" name="termsVersion" value={TERMS_VERSION} />}
       <label className="account-check account-check-all">
         <input
           type="checkbox"
@@ -27,6 +28,7 @@ export function ConsentForm() {
           <label className="account-check">
             <input
               type="checkbox"
+              name={action ? item.id : undefined}
               required
               checked={checked[index]}
               onChange={(event) => {
@@ -72,7 +74,7 @@ export function ConsentForm() {
         동의하고 시작하기
       </Button>
       <p className="account-exit">
-        동의하지 않으면 가입할 수 없어요. <Link href="/sample">취소하고 나가기</Link>
+        동의하지 않으면 가입할 수 없어요. {!action && <Link href="/sample">취소하고 나가기</Link>}
       </p>
     </form>
   );

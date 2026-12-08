@@ -20,6 +20,13 @@ it("네 가지 개별 필수 동의와 전체 선택을 빈 체크박스로 보�
   expect(html).toContain('action="/upload"');
 });
 
+it("실제 가입은 현재 약관 버전과 개별 필수 동의 값을 서버에 제출한다", () => {
+  const html = renderToStaticMarkup(<ConsentForm action={async () => {}} />);
+  for (const id of ["age", "terms", "privacy", "transfer"]) expect(html).toContain(`name="${id}"`);
+  expect(html).toMatch(/name="termsVersion"[^>]*value="2026-12-08"/);
+  expect(html).not.toContain('action="/upload"');
+});
+
 it("약관과 처리방침, 해외 이전 상세 및 나가기 경로를 제공한다", () => {
   const html = renderToStaticMarkup(<ConsentForm />);
   expect(html).toContain('href="/terms"');
