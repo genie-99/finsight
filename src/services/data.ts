@@ -1,11 +1,12 @@
 import "server-only";
 import { createHmac } from "node:crypto";
+import { z } from "zod";
 import { maskSensitiveNumbers } from "@/lib/masking";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { shiftMonth } from "@/lib/stats";
 import type { AnalysisRequest } from "@/types/api";
 import type { Insight, Plan } from "@/types/dashboard";
 import type { ClassifiedTransaction } from "@/types/transaction";
-import { getAccess, getMemberSession } from "./auth";
+import { getAccess, getMemberSession, type MemberSession } from "./auth";
 
 type Statement = Pick<AnalysisRequest, "source" | "period" | "unreadRowCount">;
 type Attempt = ({ kind: "upload" } & Statement) | { kind: "insight" };
@@ -36,14 +37,17 @@ export class StorageError extends Error {
   }
 }
 
-async function storageRpc(name: string, params: Record<string, unknown>) {
-  const access = await getAccess();
-  if (access.status !== "ready") throw new StorageError(access.status);
+function storageProof() {
   const key = process.env.FINSIGHT_STORAGE_KEY?.trim();
   if (!key) throw new StorageError("unconfigured");
   // 원본 저장 키는 서버에만 두고 DB는 파생값의 지문을 확인한다.
-  const proof = createHmac("sha256", key).update("finsight/analysis-storage/v1").digest("hex");
-  const { data, error } = await access.client.rpc(name, params).setHeader("x-finsight-storage", proof);
+  return createHmac("sha256", key).update("finsight/analysis-storage/v1").digest("hex");
+}
+
+async function storageRpc(name: string, params: Record<string, unknown>) {
+  const access = await getAccess();
+  if (access.status !== "ready") throw new StorageError(access.status);
+  const { data, error } = await access.client.rpc(name, params).setHeader("x-finsight-storage", storageProof());
   if (!error) return data;
   if (error.code === "42501") throw new StorageError("unconfigured");
   if (error.code === "PT400") throw new StorageError("invalid_statement");
@@ -90,7 +94,7 @@ export async function saveInsight(id: string, { month, summary, tips }: Pick<Ins
   await storageRpc("save_insight", { p_attempt: id, p_month: month, p_body: { summary, tips } });
 }
 
-export async function readMemberTransactions({ client, userId }: { client: SupabaseClient; userId: string }) {
+export async function readMemberTransactions({ client, userId }: MemberSession) {
   const rows: ClassifiedTransaction[] = [];
   const pageSize = 1000;
   for (let offset = 0; ; offset += pageSize) {
@@ -104,6 +108,36 @@ export async function readMemberTransactions({ client, userId }: { client: Supab
     }
     if (data.length < pageSize) return rows;
   }
+}
+
+const koreanDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" });
+
+export async function readMonthlyUsage({ client, userId }: MemberSession, now: Date) {
+  const month = koreanDate.format(now).slice(0, 7);
+  const { data, error } = await client.from("ai_attempts").select("kind")
+    .eq("user_id", userId).eq("status", "succeeded")
+    .gte("started_at", month + "-01T00:00:00+09:00")
+    .lt("started_at", shiftMonth(month, 1) + "-01T00:00:00+09:00");
+  if (error || !data) throw new StorageError("database");
+  return {
+    uploadUsed: data.filter(row => row.kind === "upload").length,
+    insightUsed: data.filter(row => row.kind === "insight").length,
+  };
+}
+
+const insightBody = z.object({
+  summary: z.string(),
+  tips: z.array(z.object({ targetId: z.string(), title: z.string(), body: z.string(), amountKrw: z.int() })),
+});
+
+export async function readMemberInsight({ client, userId }: MemberSession, month: string): Promise<Insight | null> {
+  const { data, error } = await client.from("insights").select("body,created_at")
+    .eq("user_id", userId).eq("month", month).setHeader("x-finsight-storage", storageProof()).maybeSingle();
+  if (error) throw new StorageError("database");
+  if (!data) return null;
+  const body = insightBody.safeParse(data.body);
+  if (!body.success) throw new StorageError("database");
+  return { month, ...body.data, createdOn: koreanDate.format(new Date(data.created_at)) };
 }
 
 export async function failAiAttempt(id: string) {

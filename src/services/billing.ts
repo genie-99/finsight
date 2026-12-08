@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import type { Plan } from "@/types/dashboard";
-import { getAccess, getMemberSession } from "./auth";
+import { getAccess, getMemberSession, type MemberSession } from "./auth";
 
 const errors = {
   anonymous: [401, "다시 로그인해 주세요."],
@@ -98,7 +98,10 @@ export type BillingView =
 
 export async function getBillingForRead(): Promise<BillingView | null> {
   const member = await getMemberSession();
-  if (!member) return null;
+  return member ? readMemberBilling(member) : null;
+}
+
+export async function readMemberBilling(member: MemberSession): Promise<BillingView> {
   try {
     const config = configuration();
     const items = await subscriptions(config, member.userId);

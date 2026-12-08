@@ -25,7 +25,15 @@ function account(signedIn: boolean, termsVersion: string | null = null) {
   const maybeSingle = async () => ({ data: profile, error: null });
   requestClient.mockResolvedValue({
     auth: { getUser: async () => ({ data: { user }, error: null }) },
-    from: () => ({ select: () => ({ eq: () => ({ maybeSingle }) }) }),
+    from: (table: string) => {
+      if (table === "profiles") return { select: () => ({ eq: () => ({ maybeSingle }) }) };
+      const empty = { data: [], error: null };
+      const query = {
+        select: () => query, eq: () => query, order: () => query, gte: () => query,
+        lt: async () => empty, range: async () => empty,
+      };
+      return query;
+    },
   });
 }
 
@@ -40,12 +48,13 @@ it("공개 전에는 대시보드에서 공개 샘플로 이동한다", async ()
   });
 });
 
-it("공개 샘플은 예시임을 알리고 무료 계정 응답에서는 유료 상세를 뺀다", async () => {
+it("키 없는 무료 체험은 샘플로 이동하며 유료 상세를 숨긴다", async () => {
   vi.stubEnv("SERVICE_OPEN", "true");
   const example = renderToStaticMarkup(await Sample({ searchParams: Promise.resolve({}) }));
   expect(example).toContain("샘플이에요");
   expect(example).toContain("Adobe");
-  const free = renderToStaticMarkup(await Dashboard({ searchParams: Promise.resolve({}) }));
+  await expect(Dashboard({ searchParams: Promise.resolve({}) })).rejects.toMatchObject(redirectsTo("/sample?plan=free"));
+  const free = renderToStaticMarkup(await Sample({ searchParams: Promise.resolve({ plan: "free" }) }));
   expect(free).toContain("호텔스닷컴");
   expect(free).not.toContain("Adobe");
 });

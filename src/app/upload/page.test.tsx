@@ -1,3 +1,4 @@
+import { createClient } from "@supabase/supabase-js";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import Upload from "./page";
@@ -7,7 +8,9 @@ afterEach(() => vi.unstubAllEnvs());
 
 it.each([["", "로컬 규칙"], ["synthetic-test-only", "Claude"]] as const)(
   "동의를 마친 회원에게 현재 분류 방식 %s을 표시한다", async (key, label) => {
-    const access = vi.spyOn(auth, "getMemberPageAccess").mockResolvedValue({ status: "ready" });
+    const access = vi.spyOn(auth, "getMemberPageAccess").mockResolvedValue({
+      status: "ready", userId: "fixture-member", client: createClient("https://synthetic.invalid", "fixture-key"),
+    });
     vi.stubEnv("ANTHROPIC_API_KEY", key);
     vi.stubEnv("VERCEL_ENV", undefined);
     try {

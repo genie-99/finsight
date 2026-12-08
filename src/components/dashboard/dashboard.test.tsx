@@ -4,9 +4,11 @@ import { sampleDashboard } from "@/lib/sample-dashboard";
 import type { DashboardView } from "@/types/dashboard";
 import { Dashboard } from "./dashboard";
 
-function render(view: DashboardView, query?: Record<string, string>) {
+function render(view: DashboardView, plan?: "free" | "pro") {
   return renderToStaticMarkup(
-    <Dashboard view={view} basePath="/dashboard" query={query} upgradeHref="/dashboard?plan=pro" />,
+    plan
+      ? <Dashboard view={view} basePath="/sample" query={{ plan }} upgradeHref="/sample?plan=pro" />
+      : <Dashboard view={view} basePath="/dashboard" upgradeHref="/settings" />,
   );
 }
 
@@ -34,14 +36,14 @@ it("선택한 달과 비교, 집계, 남은 횟수, 초기화 날짜를 알려�
 
 it("달을 바꿔도 주소의 다른 설정을 유지하며 요약의 출처와 날짜를 알린다", () => {
   const view = sampleDashboard("pro");
-  const html = render(view, { plan: "pro" });
+  const html = render(view, "pro");
   const links = [...html.matchAll(/href="([^"]+)"/g)].map(
     (match) => new URL(match[1].replaceAll("&amp;", "&"), "http://test"),
   );
   expect(
     links.some(
       (url) =>
-        url.pathname === "/dashboard" &&
+        url.pathname === "/sample" &&
         url.searchParams.get("month") === "2026-09" &&
         url.searchParams.get("plan") === "pro",
     ),
@@ -52,6 +54,14 @@ it("달을 바꿔도 주소의 다른 설정을 유지하며 요약의 출처와
   expect(render(sampleDashboard("pro", "2026-07"))).toMatch(
     /<button[^>]*disabled[^>]*>요약 만들기<\/button>/,
   );
+});
+
+it("잠긴 내용의 버튼은 회원에게 구독 설정을, 샘플에서는 프로 체험을 연다", () => {
+  const view = sampleDashboard("free");
+  expect(render(view)).toMatch(/href="\/settings"[^>]*>프로 시작하기<\/a>/);
+  const sample = render(view, "free");
+  expect(sample).toMatch(/href="\/sample\?plan=pro"[^>]*>프로 샘플 보기<\/a>/);
+  expect(sample).not.toContain("프로 시작하기");
 });
 
 it("일부 기간 비교와 탐지 0건을 그대로 보여준다", () => {

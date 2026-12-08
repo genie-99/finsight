@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { LockIcon } from "@/components/ui/icons";
@@ -5,16 +6,16 @@ import { Section } from "@/components/ui/section";
 import { SplitTitle } from "@/components/ui/split-title";
 import { findingText } from "@/lib/finding-text";
 import { formatDate, formatKrw, formatMonth, formatMonthDay, formatYearMonth } from "@/lib/format";
-import type { DashboardView, Finding, Quota } from "@/types/dashboard";
+import type { DashboardView, Finding, Plan, Quota } from "@/types/dashboard";
 import { CategoryBars, TrendBars } from "./spending-charts";
 import styles from "./dashboard.module.css";
 
-interface DashboardProps {
+type DashboardProps = {
   view: DashboardView;
-  basePath: "/dashboard" | "/sample";
-  query?: Record<string, string>;
   upgradeHref: string;
-}
+} & ({ basePath: "/dashboard"; query?: never } | { basePath: "/sample"; query?: { plan: Plan } });
+
+type SectionProps = { view: DashboardView; upgradeLink: ReactNode };
 
 function comparisonText({ previousMonth, untilDay, diffKrw }: NonNullable<DashboardView["comparison"]>) {
   const period = untilDay === null ? formatMonth(previousMonth) : `지난달 ${untilDay}일까지`;
@@ -60,7 +61,7 @@ const reasonLabels: Record<Finding["reason"], string> = {
   unusually_large: "평소보다 큰 결제",
 };
 
-function Findings({ view, upgradeHref }: Pick<DashboardProps, "view" | "upgradeHref">) {
+function Findings({ view, upgradeLink }: SectionProps) {
   const { count } = view.detection;
   const visible =
     view.plan === "pro" ? view.detection.findings : view.detection.revealed ? [view.detection.revealed] : [];
@@ -93,9 +94,7 @@ function Findings({ view, upgradeHref }: Pick<DashboardProps, "view" | "upgradeH
         {view.plan === "free" && hiddenCount > 0 && (
           <div className="lock-note center">
             <p>나머지 {hiddenCount}건은 프로에서 볼 수 있어요.</p>
-            <ButtonLink href={upgradeHref} className={styles.lockAction}>
-              프로 시작하기
-            </ButtonLink>
+            {upgradeLink}
           </div>
         )}
       </div>
@@ -107,15 +106,13 @@ function remaining(quota: Quota) {
   return `이번 달 ${Math.max(0, quota.limit - quota.used)}회 남음`;
 }
 
-function Summary({ view, upgradeHref }: Pick<DashboardProps, "view" | "upgradeHref">) {
+function Summary({ view, upgradeLink }: SectionProps) {
   return (
     <Section>
       <div className={`reading ${styles.summary}`}>
         <SplitTitle lead="요약." rest="AI가 정리한 이달의 인사이트." />
         {view.plan === "free" ? (
-          <ButtonLink href={upgradeHref} className={styles.lockAction}>
-            프로 시작하기
-          </ButtonLink>
+          upgradeLink
         ) : view.insight ? (
           <>
             <p className={styles.summaryText}>{view.insight.summary}</p>
@@ -155,6 +152,11 @@ function Summary({ view, upgradeHref }: Pick<DashboardProps, "view" | "upgradeHr
 
 export function Dashboard(props: DashboardProps) {
   const { view, upgradeHref } = props;
+  const upgradeLink = (
+    <ButtonLink href={upgradeHref} className={styles.lockAction}>
+      {props.basePath === "/sample" ? "프로 샘플 보기" : "프로 시작하기"}
+    </ButtonLink>
+  );
   return (
     <>
       <Section className="center">
@@ -172,7 +174,7 @@ export function Dashboard(props: DashboardProps) {
           <MonthPicker {...props} />
         </div>
       </Section>
-      <Findings view={view} upgradeHref={upgradeHref} />
+      <Findings view={view} upgradeLink={upgradeLink} />
       <Section tone="gray">
         <div className="tiles">
           <Card>
@@ -187,7 +189,7 @@ export function Dashboard(props: DashboardProps) {
           </Card>
         </div>
       </Section>
-      <Summary view={view} upgradeHref={upgradeHref} />
+      <Summary view={view} upgradeLink={upgradeLink} />
     </>
   );
 }

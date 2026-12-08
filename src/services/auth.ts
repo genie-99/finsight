@@ -4,7 +4,7 @@ import { TERMS_VERSION, requiredAgreements } from "@/lib/consent";
 import { isServiceOpen } from "./config";
 import { createRequestClient } from "./supabase";
 
-type MemberSession = { client: SupabaseClient; userId: string };
+export type MemberSession = { client: SupabaseClient; userId: string };
 type Access =
   | { status: "closed" | "unconfigured" | "anonymous" | "consent" }
   | ({ status: "ready" } & MemberSession);
@@ -47,6 +47,7 @@ export async function getMemberPageAccess() {
     case "consent":
       return { redirectTo: "/consent" };
     case "ready":
+      return { ...access };
     case "unconfigured":
       return { status: access.status };
   }
