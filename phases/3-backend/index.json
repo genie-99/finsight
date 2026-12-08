@@ -13,7 +13,10 @@
     {
       "step": 1,
       "name": "storage",
-      "status": "pending"
+      "status": "completed",
+      "started_at": "2026-12-08T19:38:00+0900",
+      "completed_at": "2026-12-08T19:48:24+0900",
+      "summary": "거래·월별 요약·시도 기록의 원자적 저장과 전체 삭제를 구현하고, 두 가상 계정의 RLS, 서버 쓰기 권한, 한국 시간 월 한도, 부분 파일 겹침, 늦은 저장과 PostgreSQL 18 동시 연결 10개를 검증했다. 서비스 테스트 42개와 전체 268개, lint, build 통과."
     },
     {
       "step": 2,

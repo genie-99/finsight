@@ -78,7 +78,9 @@ supabase/migrations/0001_init.sql
 
 의존 방향은 `app → services → lib → types` 한쪽이다. `lib`는 외부 서비스를 모르기 때문에 키 없이 테스트할 수 있다. 결제사를 바꿀 수 있도록 Polar 코드는 `services/billing`에만 둔다.
 
-**환경 변수 8개 (모두 서버 전용):** `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `ANTHROPIC_API_KEY`, `POLAR_ACCESS_TOKEN`, `POLAR_PRO_PRODUCT_ID`, `POLAR_SERVER`(sandbox·production), `SERVICE_OPEN`(true일 때만 공개)
+**서버 전용 환경 변수** `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `ANTHROPIC_API_KEY`, `POLAR_ACCESS_TOKEN`, `POLAR_PRO_PRODUCT_ID`, `POLAR_SERVER`(sandbox·production), `SERVICE_OPEN`(true일 때만 공개), `FINSIGHT_STORAGE_KEY`(인증된 서버 쓰기용 무작위 비밀값)
+
+서버는 저장을 시작하거나 결과를 쓸 때 세션 JWT와 별도의 저장 증명을 보낸다. 운영자는 서버 전용 환경 변수 `FINSIGHT_STORAGE_KEY`에 환경별 무작위 값을 설정한다. 그 값을 키로 하고 `finsight/analysis-storage/v1`을 메시지로 한 HMAC-SHA256의 소문자 hex 문자열을 UTF-8로 다시 SHA-256 해시한다. 이 지문만 DB 소유자 권한으로 `finsight_private.storage_config(singleton, proof_sha256)`의 `true` 행에 등록한다. 저장 키를 교체할 때 지문도 갱신한다. 사용자 세션만으로는 분석 결과나 요금제 한도를 지정할 수 없다.
 
 ## AI 사용 규칙
 
