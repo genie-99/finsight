@@ -2,7 +2,12 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { BillingError, createCheckoutSession, createPortalSession } from "@/services/billing";
+import { revalidatePath } from "next/cache";
+import { getMemberSession } from "@/services/auth";
+import { BillingError, cancelSubscriptionsBeforeDeletion, createCheckoutSession, createPortalSession } from "@/services/billing";
+import { deleteAllData, StorageError } from "@/services/data";
+import { prepareAccountDeletion } from "@/services/supabase";
+import { signOut } from "../login/actions";
 
 async function openSession(create: (origin: string) => Promise<string>): Promise<never> {
   const request = await headers();
@@ -36,4 +41,30 @@ export async function openCheckout(): Promise<never> {
 
 export async function openPortal(): Promise<never> {
   return openSession(createPortalSession);
+}
+
+export async function deleteSavedData(): Promise<never> {
+  try {
+    await deleteAllData();
+  } catch (error) {
+    if (error instanceof StorageError && error.reason === "anonymous") redirect("/login");
+    redirect("/settings?account=data-error");
+  }
+  revalidatePath("/", "layout");
+  redirect("/settings?account=data-deleted");
+}
+
+export async function withdrawAccount(): Promise<never> {
+  const member = await getMemberSession();
+  if (!member) redirect("/login");
+  try {
+    const deleteAccount = prepareAccountDeletion(member.userId);
+    await cancelSubscriptionsBeforeDeletion(member);
+    await deleteAccount();
+  } catch (error) {
+    if (error instanceof BillingError) redirect("/settings?account=cancel-error");
+    redirect("/settings?account=withdraw-error");
+  }
+  revalidatePath("/", "layout");
+  return signOut();
 }

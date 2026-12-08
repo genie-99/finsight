@@ -12,6 +12,22 @@ export function hasSupabaseConfig() {
   return configuration() !== null;
 }
 
+// 구독을 해지하기 전에 탈퇴 설정을 확인하고, 검증된 회원 한 명의 삭제만 허용한다.
+export function prepareAccountDeletion(userId: string) {
+  const config = configuration();
+  const key = process.env.SUPABASE_SECRET_KEY?.trim();
+  if (!config || !key) throw new Error("계정을 삭제하지 못했어요.");
+  const endpoint = new URL("auth/v1/admin/users/" + encodeURIComponent(userId), config.url.replace(/\/?$/, "/"));
+  return async () => {
+    const response = await fetch(endpoint, {
+      method: "DELETE",
+      headers: { apikey: key, Authorization: "Bearer " + key },
+      cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) throw new Error("계정을 삭제하지 못했어요.");
+  };
+}
+
 export async function registrationsDisabled(): Promise<boolean> {
   const config = configuration();
   if (!config) return false;

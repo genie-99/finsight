@@ -115,3 +115,28 @@ it("구독이 종료된 회원도 공개 중단 중에 구독 관리 포털을 �
   expect(html).toContain("무료");
   expect(html).toMatch(/<button[^>]*>구독 관리·취소<\/button>/);
 });
+
+it("공개를 멈추고 구독을 조회할 수 없어도 삭제·탈퇴·로그아웃을 직접 선택할 수 있다", async () => {
+  realMember();
+  vi.stubEnv("SERVICE_OPEN", "false");
+  vi.stubGlobal("fetch", async () => new Response(null, { status: 503 }));
+  const html = await settings();
+  for (const label of ["로그아웃", "데이터 전체 삭제", "탈퇴하기"]) {
+    expect(html).toMatch(new RegExp(`<button(?![^>]*disabled)[^>]*type="submit"[^>]*>${label}</button>`));
+  }
+  expect(html).toContain("구독은 따로 취소해야 하고, 이번 달 사용 횟수는 돌아오지 않아요.");
+  expect(html).toContain("복구할 수 없어요");
+  expect(html).not.toContain("sample@example.com");
+});
+
+it.each([
+  ["data-deleted", "status", "저장된 카드 내역과 요약을 삭제했어요"],
+  ["data-error", "alert", "데이터를 삭제하지 못했어요"],
+  ["withdraw-error", "alert", "계정을 삭제하지 못했어요"],
+  ["cancel-error", "alert", "구독 확인이나 취소를 마치지 못해 계정을 삭제하지 못했어요"],
+])("설정에서 %s 결과와 후속 안내를 보여준다", async (account, role, message) => {
+  realMember();
+  vi.stubEnv("POLAR_ACCESS_TOKEN", "");
+  const html = renderToStaticMarkup(await Settings({ searchParams: Promise.resolve({ account }) }));
+  expect(html).toContain(`role="${role}">${message}`);
+});

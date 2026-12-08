@@ -11,9 +11,12 @@ export default function Privacy() {
         <article className="card workflow legal">
           <h1>개인정보 처리방침</h1>
           <p className="muted">법률 검토 전 초안이에요.</p>
-          <h2 className="card-title">체험 중 처리하는 정보</h2>
-          <p>샘플은 지어낸 예시예요. 체험에서는 계정에 연결하거나 실제 명세서를 읽지 않아요.</p>
-          <h2 className="card-title">출시 후 국외 이전 예정 항목</h2>
+          <h2 className="card-title">명세서와 계정 정보</h2>
+          <p>명세서 원본은 브라우저에서만 읽어요. 이용자 이름과 카드번호는 서버나 AI로 보내지 않아요.
+            업로드하면 확인한 기간의 거래 날짜, 가맹점, 금액, 카드 별칭과 분류 결과를 계정에 저장해요.</p>
+          <p>로그인과 가입 동의를 확인하기 위해 계정 식별자와 동의 버전·시각을 사용해요.
+            구독 관리를 위해 Polar에 계정 식별자를 보내고, 사용 한도를 확인하기 위해 분석 시도와 성공 여부를 기록해요.</p>
+          <h2 className="card-title">AI 분석을 위한 국외 이전</h2>
           <dl className="detail-list">
             <div>
               <dt>받는 곳</dt>
@@ -34,11 +37,12 @@ export default function Privacy() {
           </dl>
           <h2 className="card-title">삭제와 문의</h2>
           <p>
-            이용자는 설정에서 데이터 삭제를 신청할 수 있도록 준비하고 있어요. 문의 이메일은 공개 전에
-            안내해요.
+            설정에서 데이터 전체 삭제를 선택하면 거래 내역과 저장된 월별 요약을 지워요. 구독과 이번 달 사용 횟수는 유지돼요.
+            회원 탈퇴 시 구독을 먼저 취소한 뒤 계정, 동의 기록, 사용 기록과 분석 데이터를 모두 지워요.
+            문의 이메일은 공개 전에 안내해요.
           </p>
-          <ButtonLink variant="secondary" href="/sample">
-            샘플 보기
+          <ButtonLink variant="secondary" href="/settings">
+            계정 설정
           </ButtonLink>
         </article>
       </section>

@@ -10,13 +10,13 @@ import { isServiceOpen } from "@/services/config";
 import { mockDashboard } from "@/services/mock";
 import { hasSupabaseConfig } from "@/services/supabase";
 import { signOut } from "../login/actions";
-import { openCheckout, openPortal } from "./actions";
+import { deleteSavedData, openCheckout, openPortal, withdrawAccount } from "./actions";
 import "@/components/account/account.css";
 
 export const metadata: Metadata = { title: "설정" };
 export const dynamic = "force-dynamic";
 
-type Props = { searchParams: Promise<{ plan?: string | string[]; billing?: string | string[] }> };
+type Props = { searchParams: Promise<{ plan?: string | string[]; billing?: string | string[]; account?: string | string[] }> };
 
 function BillingCard({ view, notice, serviceOpen }: { view: BillingView; notice?: string | string[]; serviceOpen: boolean }) {
   const verified = view.status === "verified";
@@ -93,6 +93,31 @@ export default async function Settings({ searchParams }: Props) {
               </form>
             </Card>
             <BillingCard view={billing} notice={query.billing} serviceOpen={serviceOpen} />
+            <Card>
+              <h2>데이터</h2>
+              <p>저장된 카드 내역과 AI 요약을 모두 지워요. 구독은 따로 취소해야 하고, 이번 달 사용 횟수는 돌아오지 않아요.</p>
+              {query.account === "data-deleted" && <p role="status">저장된 카드 내역과 요약을 삭제했어요.</p>}
+              {query.account === "data-error" && <p role="alert">데이터를 삭제하지 못했어요. 잠시 뒤 다시 시도해 주세요.</p>}
+              <details>
+                <summary className="button small outline">데이터 삭제</summary>
+                <p>삭제한 내역과 요약은 복구할 수 없어요.</p>
+                <form action={deleteSavedData}>
+                  <Button type="submit" size="sm" variant="secondary">데이터 전체 삭제</Button>
+                </form>
+              </details>
+            </Card>
+            <Card>
+              <h2>회원 탈퇴</h2>
+              <p>구독을 즉시 취소한 뒤 계정과 모든 데이터를 지워요. 탈퇴한 계정은 복구할 수 없어요.</p>
+              {query.account === "cancel-error" && <p role="alert">구독 확인이나 취소를 마치지 못해 계정을 삭제하지 못했어요. 잠시 뒤 다시 시도해 주세요.</p>}
+              {query.account === "withdraw-error" && <p role="alert">계정을 삭제하지 못했어요. 구독 상태를 확인하고 다시 시도해 주세요.</p>}
+              <details>
+                <summary className="button small outline">회원 탈퇴</summary>
+                <form action={withdrawAccount}>
+                  <Button type="submit" size="sm" variant="secondary">탈퇴하기</Button>
+                </form>
+              </details>
+            </Card>
           </div>
         )}
       </section>

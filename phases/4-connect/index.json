@@ -21,7 +21,10 @@
     {
       "step": 2,
       "name": "settings",
-      "status": "pending"
+      "status": "completed",
+      "started_at": "2026-12-08T20:32:20+0900",
+      "completed_at": "2026-12-08T20:39:36+0900",
+      "summary": "설정에 전체 삭제·탈퇴를 연결하고 약관·처리방침 초안과 CSP를 갱신했다. 공개 중단 상태에서 로컬 Supabase와 375px Chrome으로 삭제 후 사용 횟수 유지, 로그아웃, 모의 Polar 해지 실패 시 계정 보존과 성공 후 계정·관련 행 삭제, 캐시 금지와 CSP를 확인했다. 지정 테스트 35개, 전체 432개, lint·build가 통과했다."
     },
     {
       "step": 3,

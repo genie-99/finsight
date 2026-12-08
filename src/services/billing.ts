@@ -187,8 +187,8 @@ export async function createPortalSession(origin: string) {
 }
 
 /** 탈퇴 처리에서 계정 삭제 전에 await 한다. 일부만 해지된 경우 재시도 때 현재 목록을 다시 읽는다. */
-export async function cancelSubscriptionsBeforeDeletion(): Promise<void> {
-  const member = await getMemberSession();
+export async function cancelSubscriptionsBeforeDeletion(session?: MemberSession): Promise<void> {
+  const member = session ?? await getMemberSession();
   if (!member) throw new BillingError("anonymous");
   const config = configuration();
   const items = await subscriptions(config, member.userId);
