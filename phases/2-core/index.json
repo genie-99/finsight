@@ -5,22 +5,31 @@
     {
       "step": 0,
       "name": "masking",
-      "status": "pending"
+      "status": "completed",
+      "completed_at": "2026-12-08T19:33:29+0900",
+      "summary": "정보 가리기 회귀 테스트 57개 통과."
     },
     {
       "step": 1,
       "name": "statement",
-      "status": "pending"
+      "status": "completed",
+      "completed_at": "2026-12-08T19:33:29+0900",
+      "summary": "CSV·엑셀 파서와 로컬 합계 명령 테스트 25개 통과. 카드사별 원본 대조는 외부 실증에 남았다."
     },
     {
       "step": 2,
       "name": "stats-detection",
-      "status": "pending"
+      "status": "completed",
+      "completed_at": "2026-12-08T19:33:29+0900",
+      "summary": "통계·탐지·요금제·대체 분류 테스트 18개 통과."
     },
     {
       "step": 3,
       "name": "verify-preview",
-      "status": "pending"
+      "status": "completed",
+      "completed_at": "2026-12-08T19:33:29+0900",
+      "summary": "전체 230개 테스트, ESLint, Next 빌드, 86개 하네스 테스트 통과. Vercel Preview dpl_HjTVFRGmNwJ11SSP9dDjJWJuFKEm READY, 비로그인 302, 운영 준비 화면 확인."
     }
-  ]
+  ],
+  "completed_at": "2026-12-08T19:33:29+0900"
 }

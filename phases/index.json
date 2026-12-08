@@ -7,11 +7,12 @@
     },
     {
       "dir": "2-core",
-      "status": "pending"
+      "status": "completed",
+      "completed_at": "2026-12-08T19:33:29+0900"
     },
     {
       "dir": "3-backend",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "dir": "4-connect",
