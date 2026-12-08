@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { initialUploadState, uploadReducer, type ExampleFile } from "@/lib/upload-flow";
-import { UploadStep, UploadWorkflow } from "./upload-workflow";
+import { analyzeStatement, readMemberFile, StatementReview, UploadStep, UploadWorkflow } from "./upload-workflow";
 
 function renderChoice(file: ExampleFile, remaining = 1) {
   return renderToStaticMarkup(
@@ -21,6 +21,7 @@ it("실제 파일 선택은 잠그고 키보드로 누를 예시 버튼 네 개�
     expect(html).toContain(label);
   }
   expect(html).toContain("미리보기에서는 파일을 읽지 않아요. 아래 예시로 눌러보세요.");
+  expect(html).toContain("지어낸 명세서");
   expect(html).toContain('aria-live="polite"');
 });
 
@@ -66,4 +67,101 @@ it.each([
   expect(html).toContain(message);
   if (file === "partial") expect(html).toContain("12행 · 이용금액이 비어 있어요.");
   expect(html).not.toContain("분석 시작");
+});
+
+it("체험의 마지막 화면은 지어낸 명세서의 예시 결과로 안내한다", () => {
+  const html = renderToStaticMarkup(<UploadStep state={{ step: "analyzing" }} dispatch={() => {}} remaining={1} />);
+  expect(html).toContain("예시 결과를 열고 있어요");
+  expect(html).not.toContain("분석 중");
+});
+
+const period = { from: "2026-11-01", to: "2026-11-30" };
+const csv = (...lines: string[]) => new File([lines.join("\n")], "가상회원-원본.csv");
+const statement = () => readMemberFile(csv(
+  "명세서 기간,2026.11.01 ~ 2026.11.30",
+  "이용일자,가맹점명,이용금액,회원명,카드번호",
+  "2026-10-28,가상서점,1300,가상이,0000-0000-0000-0000",
+  "2026-11-05,가상이 가상카페 0000-0000-0000-0000,7500,가상이,0000-0000-0000-0000",
+  "2026-11-07,가상식당,잘못된값,가상이,0000-0000-0000-0000",
+));
+const renderReview = (file: Awaited<ReturnType<typeof readMemberFile>>) => renderToStaticMarkup(
+  <StatementReview file={file} aliases={["지난 카드"]} remaining={2} onReset={() => {}} />,
+);
+
+afterEach(() => vi.unstubAllGlobals());
+
+it("브라우저의 파일 크기를 읽기 전에 확인하고 빈 파일도 거절한다", async () => {
+  const large = new File([new Uint8Array(10 * 1024 * 1024 + 1)], "예시.xlsx");
+  const bytes = vi.spyOn(large, "arrayBuffer");
+  await expect(readMemberFile(large)).rejects.toThrow(/기간을 나누/);
+  expect(bytes).not.toHaveBeenCalled();
+  await expect(readMemberFile(csv())).rejects.toThrow(/빈 파일/);
+});
+
+it("가린 거래와 오류 행, 추천 기간 및 기간 밖 금액을 같은 화면에서 확인한다", async () => {
+  const html = renderReview(await statement());
+  for (const label of ["지난 카드", "2026-11-01", "2026-11-30", "1,300원", "7,500원",
+    "5행", "원화 이용금액", "이번 달 업로드 2회 남음", "다른 파일"]) expect(html).toContain(label);
+  expect(html).not.toMatch(/가상이|0000-0000|가상회원|잘못된값/);
+});
+
+it("모르는 열은 수동으로 고르고 소유자 열은 선택지에서 제외한다", async () => {
+  const html = renderReview(await readMemberFile(csv("썼던날,상점,비용,회원명", "2026-11-05,가상카페,500,가상이")));
+  expect(html.match(/<select\b/g)).toHaveLength(3);
+  for (const label of ["썼던날", "상점", "비용"]) expect(html).toContain(label);
+  expect(html).not.toMatch(/회원명|가상이/);
+  expect(html).not.toMatch(/<button(?![^>]*disabled)[^>]*>분석 시작/);
+});
+
+it("불명확한 취소 방식과 청구금액 열을 표시하고 선택 전에는 제출을 막는다", async () => {
+  const html = renderReview(await readMemberFile(csv(
+    "이용일자,가맹점명,이번달청구금액,승인상태", "2026-11-01,가상카페,50000,전액취소",
+  )));
+  for (const label of ["별도 전표", "원래 승인", "청구금액"]) expect(html).toContain(label);
+  expect(html).not.toMatch(/<button(?![^>]*disabled)[^>]*>분석 시작/);
+});
+
+it("오류만 있는 파일과 거래 한도를 초과한 파일은 이유를 표시한다", async () => {
+  const header = "이용일자,가맹점명,이용금액";
+  const invalid = renderReview(await readMemberFile(csv(header, "2026-11-05,가상카페,")));
+  const overLimit = renderReview(await readMemberFile(csv(header, "2026-11-05,가상카페,500\n".repeat(5001))));
+  expect(invalid).toContain("2행");
+  expect(invalid).toContain("거래가 없어요");
+  expect(overLimit).toContain("기간을 나누");
+  for (const html of [invalid, overLimit]) expect(html).not.toMatch(/<button(?![^>]*disabled)[^>]*>분석 시작/);
+});
+
+it("AI 실패 후 같은 파일을 다시 제출해 저장이 확인됐을 때만 회원 대시보드로 이동한다", async () => {
+  const file = await statement();
+  const preview = file.preview(file.mapping);
+  const replace = vi.fn();
+  vi.stubGlobal("window", { location: { replace } });
+  const send = vi.fn()
+    .mockResolvedValueOnce(Response.json({ error: "ai_failed", message: "잠시 뒤 다시 시도해 주세요." }, { status: 502 }))
+    .mockResolvedValueOnce(Response.json({ classificationMethod: "local", message: "로컬 규칙으로 분류했어요." }));
+  vi.stubGlobal("fetch", send);
+  const submit = () => analyzeStatement(preview, "가상 0000-0000-0000-0000", period);
+  await expect(submit()).rejects.toThrow("다시 시도");
+  expect(replace).not.toHaveBeenCalled();
+  await submit();
+  expect(replace).toHaveBeenCalledExactlyOnceWith("/dashboard");
+  expect(send).toHaveBeenCalledTimes(2);
+  for (const [url, init] of send.mock.calls) {
+    expect(url).toBe("/api/analyses");
+    expect(init).toMatchObject({ method: "POST", headers: { "Content-Type": "application/json" } });
+    expect(JSON.parse(init.body)).toEqual({
+      source: "가상 ****", period, unreadRowCount: 1,
+      transactions: [{ occurredOn: "2026-11-05", merchant: "**** 가상카페 ****", amountKrw: 7500 }],
+    });
+  }
+});
+
+it.each([
+  [401, "anonymous", "다시 로그인해 주세요.", "파일을 다시 선택"],
+  [409, "overlap", "기존 내역을 보존했어요.", "기존 내역"],
+  [429, "usage_limit", "2027년 1월 1일에 다시 이용할 수 있어요.", "2027년 1월 1일"],
+] as const)("분석 오류 %s에서 서버의 안내를 확인할 수 있다", async (status, error, message, expected) => {
+  vi.stubGlobal("fetch", async () => Response.json({ error, message }, { status }));
+  const file = await statement();
+  await expect(analyzeStatement(file.preview(file.mapping), "가상 카드", period)).rejects.toThrow(expected);
 });

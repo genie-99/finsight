@@ -8,7 +8,7 @@ import { formatKrw, formatMonth, formatYearMonth } from "@/lib/format";
 import { sampleDashboard } from "@/lib/sample-dashboard";
 
 function Start({ open, label = "시작하기" }: { open: boolean; label?: string }) {
-  return open ? <ButtonLink href="/login">{label}</ButtonLink> : <Button disabled>출시 준비 중</Button>;
+  return open ? <ButtonLink href="/dashboard">{label}</ButtonLink> : <Button disabled>출시 준비 중</Button>;
 }
 
 const steps = [
@@ -135,7 +135,7 @@ export function Landing({ open }: { open: boolean }) {
         <div className="wrap">
           <h2>카드번호는 보내지 않아요.</h2>
           <p className="section-intro">
-            명세서 원본은 내 기기에 둬요. 지금은 지어낸 명세서로 체험할 수 있어요.
+            명세서 원본은 내 기기에 둬요. 가맹점 이름과 카드 별칭에 든 긴 번호도 기기에서 가려요.
           </p>
           <Link className="text-link" href="/privacy">
             개인정보 처리방침 보기 ›

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useReducer, useRef, useState, type Dispatch } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState, type Dispatch, type FormEvent } from "react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { AlertIcon, FileIcon } from "@/components/ui/icons";
@@ -18,6 +19,12 @@ import {
   type UploadSample,
   type UploadState,
 } from "@/lib/upload-flow";
+import { maskSensitiveNumbers } from "@/lib/masking";
+import {
+  confirmStatement, readStatement, MAX_FILE_BYTES, type CancellationMode, type StatementFile,
+  type StatementMapping, type StatementPeriod, type StatementPreview,
+} from "@/lib/statement";
+import { LIMIT_MESSAGE } from "@/lib/statement/read";
 import { exampleRows, summarizeSamplePeriod } from "./sample-statement";
 import styles from "./upload.module.css";
 
@@ -31,13 +38,13 @@ const choices: { file: ExampleFile; label: string; detail: string }[] = [
 const fields: { key: keyof Mapping; label: string }[] = [
   { key: "date", label: "날짜" },
   { key: "merchant", label: "가맹점" },
-  { key: "amount", label: "금액" },
+  { key: "amount", label: "원화 이용금액" },
 ];
 const announcements = {
   file: "예시 파일을 선택해 주세요.",
   columns: "명세서 열을 선택해 주세요.",
   confirm: "분석할 내역을 확인해 주세요.",
-  analyzing: "분석 중이에요. 곧 대시보드로 이동해요.",
+  analyzing: "예시 대시보드로 이동해요.",
 };
 
 function OtherFile({ dispatch }: { dispatch: Send }) {
@@ -70,7 +77,7 @@ function ChooseFile({
       </div>
       <p>미리보기에서는 파일을 읽지 않아요. 아래 예시로 눌러보세요.</p>
       <fieldset className={styles.examples}>
-        <legend>예시 파일</legend>
+        <legend>예시 파일 · 지어낸 명세서</legend>
         <div className={styles.choices}>
           {choices.map(({ file, label, detail }) => (
             <button type="button" key={file} onClick={() => dispatch({ type: "choose", file })}>
@@ -163,6 +170,66 @@ function ChooseColumns({ sample, dispatch }: { sample: UploadSample; dispatch: S
   );
 }
 
+function StatementInputs({ alias, aliases, onAliasChange, period, onPeriodChange }: {
+  alias: string;
+  aliases?: string[];
+  onAliasChange: (value: string) => void;
+  period: StatementPeriod;
+  onPeriodChange: (period: StatementPeriod) => void;
+}) {
+  return (
+    <div className={styles.inputs}>
+      <label>
+        카드 별칭
+        <input type="text" maxLength={30} autoComplete="off" required value={alias}
+          list={aliases?.length ? "previous-aliases" : undefined} placeholder="생활비 카드"
+          onChange={event => onAliasChange(event.currentTarget.value)}
+          onBlur={() => onAliasChange(maskSensitiveNumbers(alias.trim()))} />
+      </label>
+      {aliases && aliases.length > 0 && (
+        <datalist id="previous-aliases">{aliases.map(name => <option key={name} value={name} />)}</datalist>
+      )}
+      <div className={styles.period}>
+        <label>
+          시작일
+          <input type="date" required value={period.from} max={period.to || undefined}
+            onChange={event => onPeriodChange({ ...period, from: event.currentTarget.value })} />
+        </label>
+        <label>
+          종료일
+          <input type="date" required value={period.to} min={period.from || undefined}
+            onChange={event => onPeriodChange({ ...period, to: event.currentTarget.value })} />
+        </label>
+      </div>
+    </div>
+  );
+}
+
+function StatementTotals({ totals }: { totals: ReturnType<typeof periodTotals> }) {
+  return (
+    <dl className="detail-list">
+      <div>
+        <dt>거래 수</dt>
+        <dd>{totals.count}건</dd>
+      </div>
+      <div>
+        <dt>결제 합계</dt>
+        <dd>{formatKrw(totals.paid)}</dd>
+      </div>
+      <div>
+        <dt>취소·환불</dt>
+        <dd>{formatKrw(totals.refunded)}</dd>
+      </div>
+      <div>
+        <dt>기간 밖이라 뺀 거래</dt>
+        <dd>
+          {totals.excludedCount}건 · {formatKrw(totals.excludedAmount)}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
 function ConfirmStatement({
   sample,
   dispatch,
@@ -173,8 +240,8 @@ function ConfirmStatement({
   remaining: number;
 }) {
   const [alias, setAlias] = useState("생활비 카드");
-  const [from, setFrom] = useState("2026-11-01");
-  const [to, setTo] = useState("2026-11-30");
+  const [period, setPeriod] = useState({ from: "2026-11-01", to: "2026-11-30" });
+  const { from, to } = period;
   const validPeriod = Boolean(from && to && from <= to);
   const totals = summarizeSamplePeriod(from, to);
   const canAnalyze = Boolean(alias.trim() && validPeriod && totals.count);
@@ -198,63 +265,10 @@ function ConfirmStatement({
             {sample.file === "automatic" ? "자동 인식" : "직접 선택"} ·{" "}
             {fields.map(({ key }) => sample.mapping[key]).join(" · ")}
           </p>
-          <div className={styles.inputs}>
-            <label>
-              카드 별칭
-              <input
-                type="text"
-                maxLength={30}
-                autoComplete="off"
-                required
-                value={alias}
-                onChange={(event) => setAlias(event.currentTarget.value)}
-              />
-            </label>
-            <div className={styles.period}>
-              <label>
-                시작일
-                <input
-                  type="date"
-                  required
-                  value={from}
-                  max={to || undefined}
-                  onChange={(event) => setFrom(event.currentTarget.value)}
-                />
-              </label>
-              <label>
-                종료일
-                <input
-                  type="date"
-                  required
-                  value={to}
-                  min={from || undefined}
-                  onChange={(event) => setTo(event.currentTarget.value)}
-                />
-              </label>
-            </div>
-          </div>
+          <StatementInputs alias={alias} onAliasChange={setAlias} period={period} onPeriodChange={setPeriod} />
           <div aria-live="polite" aria-atomic="true">
             {validPeriod ? (
-              <dl className="detail-list">
-                <div>
-                  <dt>거래 수</dt>
-                  <dd>{totals.count}건</dd>
-                </div>
-                <div>
-                  <dt>결제 합계</dt>
-                  <dd>{formatKrw(totals.paid)}</dd>
-                </div>
-                <div>
-                  <dt>취소·환불</dt>
-                  <dd>{formatKrw(totals.refunded)}</dd>
-                </div>
-                <div>
-                  <dt>기간 밖이라 뺀 거래</dt>
-                  <dd>
-                    {totals.excludedCount}건 · {formatKrw(totals.excludedAmount)}
-                  </dd>
-                </div>
-              </dl>
+              <StatementTotals totals={totals} />
             ) : (
               <p className={styles.hint}>시작일과 종료일을 날짜순으로 입력해 주세요.</p>
             )}
@@ -297,7 +311,7 @@ export function UploadStep({
     case "analyzing":
       return (
         <>
-          <h1 tabIndex={-1}>분석 중이에요.</h1>
+          <h1 tabIndex={-1}>예시 결과를 열고 있어요.</h1>
           <p>잠시 뒤 예시 대시보드로 이동해요.</p>
         </>
       );
@@ -334,5 +348,219 @@ export function UploadWorkflow({ dashboardHref, remaining }: { dashboardHref: st
         <UploadStep state={state} dispatch={dispatch} remaining={remaining} />
       </div>
     </section>
+  );
+}
+
+const unknownSave = "저장 여부를 확인하지 못했어요. 잠시 뒤 대시보드에서 확인해 주세요.";
+
+export async function readMemberFile(file: File) {
+  if (file.size > MAX_FILE_BYTES) throw new Error(LIMIT_MESSAGE);
+  return readStatement(new Uint8Array(await file.arrayBuffer()), file.name);
+}
+
+class AnalysisError extends Error {
+  constructor(message: string, readonly reason = "") {
+    super(message);
+  }
+}
+
+export async function analyzeStatement(preview: StatementPreview, alias: string, period: StatementPeriod) {
+  const { request } = confirmStatement(preview, alias, period);
+  let response: Response;
+  try {
+    response = await fetch("/api/analyses", {
+      method: "POST", credentials: "same-origin", redirect: "error",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(request),
+    });
+  } catch {
+    throw new AnalysisError(unknownSave, "unknown");
+  }
+  const body = await response.json().catch(() => null);
+  if (response.status === 401) throw new AnalysisError("로그인한 뒤 파일을 다시 선택해 주세요.", "anonymous");
+  if (!response.ok) {
+    throw new AnalysisError(typeof body?.message === "string" ? body.message : unknownSave, body?.error ?? "unknown");
+  }
+  if (body?.classificationMethod !== "local" && body?.classificationMethod !== "claude") {
+    throw new AnalysisError(unknownSave, "unknown");
+  }
+  window.location.replace("/dashboard");
+}
+
+function readPreview(file: StatementFile, mapping: StatementMapping, mode?: CancellationMode) {
+  try {
+    return { preview: file.preview(mapping, mode), error: "" };
+  } catch (cause) {
+    return { preview: null, error: cause instanceof Error ? cause.message : "열을 확인해 주세요." };
+  }
+}
+
+function periodTotals(preview: StatementPreview, { from, to }: StatementPeriod) {
+  const totals = { count: 0, paid: 0, refunded: 0, excludedCount: 0, excludedAmount: 0 };
+  for (const { occurredOn, amountKrw } of preview.transactions) {
+    if (occurredOn < from || occurredOn > to) {
+      totals.excludedCount++;
+      totals.excludedAmount += amountKrw;
+    } else {
+      totals.count++;
+      totals.paid += Math.max(0, amountKrw);
+      totals.refunded += Math.min(0, amountKrw);
+    }
+  }
+  return totals;
+}
+
+type ReviewProps = { aliases: string[]; remaining: number };
+export function StatementReview({ file, aliases, remaining, onReset }: ReviewProps & {
+  file: StatementFile; onReset: () => void;
+}) {
+  const [mapping, setMapping] = useState(file.mapping);
+  const [mode, setMode] = useState<CancellationMode>();
+  const [alias, setAlias] = useState("");
+  const [chosenPeriod, setChosenPeriod] = useState<StatementPeriod>();
+  const [failure, setFailure] = useState<AnalysisError | null>(null);
+  const [pending, setPending] = useState(false);
+  const inFlight = useRef(false);
+  const { preview, error } = useMemo(() => readPreview(file, mapping, mode), [file, mapping, mode]);
+  const period = chosenPeriod ?? preview?.suggestedPeriod ?? { from: "", to: "" };
+  const validPeriod = Boolean(period.from && period.to && period.from <= period.to);
+  const totals = preview && validPeriod ? periodTotals(preview, period) : null;
+  const blocked = ["anonymous", "consent", "attempt_limit", "usage_limit", "busy", "overlap"].includes(failure?.reason ?? "");
+  const canSubmit = !pending && !blocked && remaining > 0 && Boolean(
+    alias.trim() && totals?.count && !preview?.needsCancellationMode,
+  );
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!canSubmit || !preview || inFlight.current) return;
+    inFlight.current = true;
+    setPending(true);
+    setFailure(null);
+    try {
+      await analyzeStatement(preview, alias, period);
+    } catch (cause) {
+      setFailure(cause instanceof AnalysisError ? cause : new AnalysisError(cause instanceof Error ? cause.message : unknownSave));
+      setPending(false);
+      inFlight.current = false;
+    }
+  }
+  function clearEditableFailure() {
+    // 같은 파일이 겹친 경우에는 별칭·기간을 바로잡거나 파일을 다시 골라야 한다.
+    if (failure?.reason === "overlap" || !blocked) setFailure(null);
+  }
+  return (
+    <Card>
+      <form onSubmit={submit} onChange={clearEditableFailure}>
+        <fieldset disabled={pending}>
+          <legend className="card-title">열과 기간을 확인해 주세요.</legend>
+          <div className={styles.selects}>
+            {fields.map(({ key, label }) => (
+              <label key={key}>{label}
+                <select value={mapping[key] ?? ""} onChange={event => {
+                  const value = event.currentTarget.value;
+                  setMapping({ ...mapping, [key]: value === "" ? null : Number(value) });
+                  setChosenPeriod(undefined);
+                  setMode(undefined);
+                }}>
+                  <option value="">열 고르기</option>
+                  {file.columns.map(col => <option key={col.index} value={col.index}>{col.label}</option>)}
+                </select>
+              </label>
+            ))}
+          </div>
+          {error && <p role="status" className={styles.hint}>{error}</p>}
+          {preview && <>
+            {preview.billingAmountOnly && <p className={styles.notice}>이번 달 청구금액만 있는 명세서예요. 할부의 전체 이용금액과 다를 수 있어요.</p>}
+            {(preview.needsCancellationMode || mode) && (
+              <fieldset className={styles.cancellation}>
+                <legend>취소 거래가 어떻게 표시돼 있나요?</legend>
+                {([["changed", "원래 승인 행에 취소 표시"], ["separate", "별도 전표로 환불 표시"]] as const).map(([value, label]) =>
+                  <label key={value}>
+                    <input type="radio" name="cancellation" value={value} checked={mode === value}
+                      onChange={() => { setMode(value); setChosenPeriod(undefined); }} /> {label}
+                  </label>)}
+              </fieldset>
+            )}
+            {preview.transactions.length > 0 && <table className={styles.preview}>
+              <caption>읽은 거래 미리보기 · 처음 {Math.min(preview.transactions.length, 3)}건</caption>
+              <thead><tr><th scope="col">날짜</th><th scope="col">가맹점</th><th scope="col">금액</th></tr></thead>
+              <tbody>{preview.transactions.slice(0, 3).map((row, index) => <tr key={index}>
+                <td>{formatDate(row.occurredOn)}</td><td>{row.merchant}</td><td>{formatKrw(row.amountKrw)}</td>
+              </tr>)}</tbody>
+            </table>}
+            {preview.errors.length > 0 && <div className={styles.notice} role="status">
+              <strong>읽지 못한 행 {preview.errors.length}건</strong>
+              <p>원본에서 아래 행을 고쳐 다시 고를 수 있어요. 기존 기간과 겹치면 내역을 보존해요.</p>
+              <ul className={styles.rowErrors}>{preview.errors.map(item => <li key={item.row}>{item.row}행 · {item.reason}</li>)}</ul>
+            </div>}
+            <StatementInputs alias={alias} aliases={aliases} onAliasChange={setAlias}
+              period={period} onPeriodChange={setChosenPeriod} />
+            <p className={styles.hint}>같은 카드 별칭의 이 기간 내역을 교체해요. 별칭에는 이름을 넣지 마세요.</p>
+            <div aria-live="polite">
+              {totals && <StatementTotals totals={totals} />}
+              {!preview.needsCancellationMode && (!preview.transactions.length || totals?.count === 0)
+                ? <p className={styles.hint}>분석할 거래가 없어요. 열과 기간을 확인해 주세요.</p>
+                : !validPeriod && <p className={styles.hint}>시작일과 종료일을 날짜순으로 입력해 주세요.</p>}
+            </div>
+          </>}
+          {failure && <div role="alert" className={styles.notice}>
+            <strong>{failure.message}</strong>{" "}
+            {failure.reason === "anonymous" && <Link href="/login">로그인</Link>}
+            {failure.reason === "consent" && <Link href="/consent">가입 동의</Link>}
+            {["unknown", "busy"].includes(failure.reason) && <Link href="/dashboard">대시보드 보기</Link>}
+          </div>}
+          <div className="actions">
+            <Button type="submit" disabled={!canSubmit} aria-busy={pending}>{pending ? "분석 중…" : failure && !blocked ? "다시 시도" : "분석 시작"}</Button>
+            <Button variant="secondary" onClick={onReset}>다른 파일</Button>
+          </div>
+          <p className={styles.hint}>이번 달 업로드 {remaining}회 남음</p>
+        </fieldset>
+      </form>
+    </Card>
+  );
+}
+
+export function MemberUpload({ aliases, remaining, notice }: ReviewProps & { notice: string }) {
+  const [file, setFile] = useState<StatementFile | null>(null);
+  const [reading, setReading] = useState(false);
+  const [error, setError] = useState("");
+  const picker = useRef<HTMLInputElement>(null);
+  async function choose(selected: File) {
+    setError("");
+    setReading(true);
+    try {
+      setFile(await readMemberFile(selected));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "파일을 읽지 못했어요. 다시 선택해 주세요.");
+    } finally {
+      setReading(false);
+    }
+  }
+  return (
+    <section className="form-page"><div className="workflow">
+      <h1>명세서 올리기.</h1>
+      <p>내 파일의 거래로 지출을 계산해요. {notice}</p>
+      {file ? (
+        <StatementReview file={file} aliases={aliases} remaining={remaining} onReset={() => setFile(null)} />
+      ) : (
+        <div className="file-well">
+          <FileIcon width="32" height="32" />
+          <h2 className="card-title">카드 명세서 파일</h2>
+          <p className="caption">CSV, XLS, XLSX · 최대 10MB, 5,000건</p>
+          <p>파일은 브라우저에서 읽어요. 열과 기간을 확인하고 분석을 시작하면 가린 거래만 보내요.</p>
+          <input type="file" hidden ref={picker} accept=".csv,.xls,.xlsx" aria-label="카드 명세서 파일"
+            disabled={reading || remaining <= 0} onChange={event => {
+              const selected = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              if (selected) void choose(selected);
+            }} />
+          <Button disabled={reading || remaining <= 0} onClick={() => picker.current?.click()}>
+            {reading ? "읽는 중…" : "파일 고르기"}
+          </Button>
+          <p className="caption">이번 달 업로드 {remaining}회 남음</p>
+          {error && <p role="alert"><strong>{error}</strong></p>}
+        </div>
+      )}
+      <Link className="text-link" href="/sample">지어낸 데이터로 만든 샘플 보기</Link>
+    </div></section>
   );
 }

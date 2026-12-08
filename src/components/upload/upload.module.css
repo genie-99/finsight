@@ -118,3 +118,22 @@
     grid-template-columns: 1fr;
   }
 }
+.cancellation,
+.preview {
+  margin-top: 24px;
+}
+.cancellation label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.preview td,
+.preview th {
+  overflow-wrap: anywhere;
+}
+.rowErrors {
+  max-height: 10rem;
+  overflow: auto;
+  margin-top: 8px;
+}
