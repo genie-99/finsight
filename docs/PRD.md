@@ -122,4 +122,4 @@ flowchart TD
 
 ## 디자인
 
-다크 대시보드. 자세한 내용은 `UI_GUIDE.md`.
+밝은 화면에 파란 포인트 색. Claude Design 시안을 기준으로 한다. 자세한 내용은 `DESIGN.md`.
