@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
@@ -13,6 +14,8 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // 전체 실행에서 PGlite 초기화가 다른 테스트 파일과 CPU를 과도하게 경합하지 않게 한다.
+    maxWorkers: Math.min(4, availableParallelism()),
     include: ["src/**/*.test.{ts,tsx}"],
   },
 });
