@@ -1,0 +1,19 @@
+{
+  "project": "Finsight",
+  "phase": "7-webhook",
+  "steps": [
+    {
+      "step": 0,
+      "name": "webhook-verify",
+      "status": "completed",
+      "summary": "verifyPolarWebhook이 신·구 Polar 서명과 본문 형식을 검증해 id와 type만 반환하며, src/services/billing.webhook.test.ts에서 invalid_signature(403), invalid_payload(400), unconfigured(503)를 포함한 30개 테스트를 통과했다.",
+      "started_at": "2026-12-10T08:13:25+0900"
+    },
+    {
+      "step": 1,
+      "name": "webhook-route",
+      "status": "pending"
+    }
+  ],
+  "created_at": "2026-12-10T08:13:25+0900"
+}

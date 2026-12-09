@@ -1,4 +1,5 @@
 import "server-only";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { Plan } from "@/types/dashboard";
 import { getAccess, getMemberSession, type MemberSession } from "./auth";
@@ -10,6 +11,8 @@ const errors = {
   unconfigured: [503, "결제 연결이 준비되지 않아 유료 결제를 할 수 없어요."],
   unavailable: [503, "구독 상태를 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요."],
   existing_subscription: [409, "기존 구독을 관리해 주세요."],
+  invalid_signature: [403, "웹훅 서명을 확인하지 못했어요."],
+  invalid_payload: [400, "웹훅 본문 형식이 올바르지 않아요."],
 } as const;
 
 export class BillingError extends Error {
@@ -19,6 +22,53 @@ export class BillingError extends Error {
     const [status, message] = errors[reason];
     super(message);
     this.status = status;
+  }
+}
+
+export type PolarWebhookEvent = { id: string; type: string };
+
+const webhookPayload = z.object({ type: z.string().regex(/\S/), data: z.object({}) });
+
+function webhookKeys(secret: string): Buffer[] {
+  const legacyKey = Buffer.from(secret, "utf8");
+  const encoded = secret.replace(/^whsec_/, "");
+  const decoded = Buffer.from(encoded, "base64");
+  // Buffer는 잘못된 문자도 무시하므로 패딩 유무를 허용하되 원래 인코딩과 대조한다.
+  const canonical = decoded.toString("base64");
+  if (decoded.length && (encoded === canonical || encoded === canonical.replace(/=+$/, ""))) {
+    return [decoded, legacyKey];
+  }
+  return [legacyKey];
+}
+
+/** 서명과 형식을 확인한 웹훅의 id와 type만 돌려준다. 실패하면 BillingError를 던진다. */
+export function verifyPolarWebhook(body: string, headers: Headers, now = Date.now()): PolarWebhookEvent {
+  const secret = process.env.POLAR_WEBHOOK_SECRET?.trim();
+  if (!secret) throw new BillingError("unconfigured");
+
+  const id = headers.get("webhook-id");
+  const timestamp = headers.get("webhook-timestamp");
+  const signature = headers.get("webhook-signature");
+  if (!id || !timestamp || !signature || !/^-?\d+$/.test(timestamp) ||
+      Math.abs(now - Number(timestamp) * 1000) > 300_000) {
+    throw new BillingError("invalid_signature");
+  }
+
+  const message = `${id}.${timestamp}.${body}`;
+  const signatures = signature.split(/\s+/)
+    .filter(entry => entry.startsWith("v1,"))
+    .map(entry => Buffer.from(entry.slice(3)));
+  const verified = webhookKeys(secret).some(key => {
+    const expected = Buffer.from(createHmac("sha256", key).update(message).digest("base64"));
+    return signatures.some(candidate => candidate.length === expected.length && timingSafeEqual(candidate, expected));
+  });
+  if (!verified) throw new BillingError("invalid_signature");
+
+  try {
+    const { type } = webhookPayload.parse(JSON.parse(body));
+    return { id, type };
+  } catch {
+    throw new BillingError("invalid_payload");
   }
 }
 

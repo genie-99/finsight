@@ -28,12 +28,12 @@ async function openSession(create: (origin: string) => Promise<string>): Promise
     destination = await create(origin);
   } catch (error) {
     if (!(error instanceof BillingError)) throw error;
-    const routes = {
+    const routes: Partial<Record<BillingError["reason"], string>> = {
       anonymous: "/login", consent: "/consent", closed: "/settings",
-      unconfigured: "/settings?billing=unconfigured", unavailable: "/settings?billing=error",
+      unconfigured: "/settings?billing=unconfigured",
       existing_subscription: "/settings?billing=existing",
     };
-    destination = routes[error.reason];
+    destination = routes[error.reason] ?? "/settings?billing=error";
   }
   redirect(destination);
 }

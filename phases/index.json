@@ -29,6 +29,10 @@
       "dir": "6-pdf",
       "status": "completed",
       "completed_at": "2026-12-08T22:15:44+0900"
+    },
+    {
+      "dir": "7-webhook",
+      "status": "pending"
     }
   ]
 }
