@@ -31,6 +31,7 @@ flowchart LR
 |---|---|---|
 | `POST /api/analyses` | API | 사용자 확인 → 입력 검사 → 구독 조회 → 횟수 확인과 시도 시작 → 기존 거래와 겹침 확인 → 다시 가리기 → Claude 분류 → 거래 교체와 성공 기록 |
 | `POST /api/insights` | API | 사용자 확인 → Pro 확인 → 횟수 확인과 시도 시작 → 절약 후보 계산 → Claude 문장 생성 → 월별 저장과 성공 기록 → 반환 |
+| `POST /api/webhooks/polar` | API | 서명 확인 → 형식 확인 → 응답. 구독 판정과 저장은 하지 않는다 |
 | `GET /auth/callback` | API | Google·카카오 로그인 마무리 |
 | 로그인, 로그아웃, 가입 동의 | 서버 액션 | 로그인과 로그아웃은 항상 된다. 공개가 꺼져 있으면 로그인 후 설정 화면으로 보낸다. 가입 동의는 공개 여부와 로그인을 확인한 뒤 저장한다 |
 | 결제 | 서버 액션 | 사용자 확인 후 Polar 결제 화면으로 이동 |
@@ -67,7 +68,7 @@ flowchart LR
 
 ```
 src/
-├── app/          화면, API 2개, 로그인 콜백, 서버 액션
+├── app/          화면, API 4개(분석, 요약, 카드 수집 예약 작업, Polar 웹훅), 로그인 콜백, 서버 액션
 ├── components/   화면 조각. 값만 받아 그린다 (샘플과 대시보드가 함께 씀)
 ├── services/     외부 연결: supabase, auth, data, ai, billing (서버 전용)
 ├── lib/          순수 계산: statement(CSV·엑셀·PDF), masking, stats, detection, dashboard-view
@@ -78,7 +79,7 @@ supabase/migrations/0001_init.sql
 
 의존 방향은 `app → services → lib → types` 한쪽이다. `lib`는 외부 서비스를 모르기 때문에 키 없이 테스트할 수 있다. 결제사를 바꿀 수 있도록 Polar 코드는 `services/billing`에만 둔다.
 
-**서버 전용 환경 변수** `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `ANTHROPIC_API_KEY`, `POLAR_ACCESS_TOKEN`, `POLAR_PRO_PRODUCT_ID`, `POLAR_SERVER`(sandbox·production), `SERVICE_OPEN`(true일 때만 공개), `FINSIGHT_STORAGE_KEY`(인증된 서버 쓰기용 무작위 비밀값)
+**서버 전용 환경 변수** `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `ANTHROPIC_API_KEY`, `POLAR_ACCESS_TOKEN`, `POLAR_PRO_PRODUCT_ID`, `POLAR_SERVER`(sandbox·production), `POLAR_WEBHOOK_SECRET`(Polar 웹훅 서명 확인용, 운영에는 공개 전까지 넣지 않음), `SERVICE_OPEN`(true일 때만 공개), `FINSIGHT_STORAGE_KEY`(인증된 서버 쓰기용 무작위 비밀값)
 
 서버는 저장을 시작하거나 결과를 쓸 때 세션 JWT와 별도의 저장 증명을 보낸다. 운영자는 서버 전용 환경 변수 `FINSIGHT_STORAGE_KEY`에 환경별 무작위 값을 설정한다. 그 값을 키로 하고 `finsight/analysis-storage/v1`을 메시지로 한 HMAC-SHA256의 소문자 hex 문자열을 UTF-8로 다시 SHA-256 해시한다. 이 지문만 DB 소유자 권한으로 `finsight_private.storage_config(singleton, proof_sha256)`의 `true` 행에 등록한다. 저장 키를 교체할 때 지문도 갱신한다. 사용자 세션만으로는 분석 결과나 요금제 한도를 지정할 수 없다.
 

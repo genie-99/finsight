@@ -13,7 +13,9 @@
     {
       "step": 1,
       "name": "webhook-route",
-      "status": "pending"
+      "status": "completed",
+      "summary": "POST /api/webhooks/polar가 실제 본문 크기를 제한하고 서명을 검증해 200·400·403·413·500·503을 빈 응답으로 반환한다. docs/ARCHITECTURE.md와 .env.example에 경로와 서명용 환경 변수를 반영했다.",
+      "started_at": "2026-12-10T08:18:43+0900"
     }
   ],
   "created_at": "2026-12-10T08:13:25+0900"
