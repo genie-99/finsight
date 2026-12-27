@@ -21,7 +21,10 @@
     {
       "step": 2,
       "name": "account-reader",
-      "status": "pending"
+      "status": "completed",
+      "started_at": "2026-12-27T20:00:11+0900",
+      "summary": "CSV·엑셀·PDF 계좌 명세서를 읽는 readAccountRows를 추가했다. StatementFile.kind, StatementPreview.account(entries·depositCount), confirmStatement의 excludedRows로 확인 화면과 연결한다. 계좌는 columns가 비어 있고 원문은 읽는 함수 밖으로 나가지 않는다. source는 '계좌 · {별칭}'이다.",
+      "completed_at": "2026-12-27T20:05:45+0900"
     },
     {
       "step": 3,

@@ -1,6 +1,9 @@
 import { maskSensitiveNumbers } from "../masking";
 import { transactionSchema, type Transaction } from "../../types/transaction";
-import { BILLING, isKrwHeader, normalize, type Header, type SheetRow, type StatementMapping } from "./columns";
+import {
+  describeRefund, describeWithdrawal, TRANSFER_LABEL, type AccountExclusion, type AccountText,
+} from "./account";
+import { BILLING, isKrwHeader, normalize, type AccountColumns, type Header, type SheetRow, type StatementMapping } from "./columns";
 import { LIMIT_MESSAGE } from "./read";
 
 export type CancellationMode = "changed" | "separate";
@@ -11,6 +14,11 @@ export interface StatementPreview {
   needsCancellationMode: boolean;
   billingAmountOnly: boolean;
   suggestedPeriod: StatementPeriod | null;
+  /** 카드 파일이면 null이다. transactions에는 기본으로 포함하는 거래만 담는다. */
+  account: {
+    entries: { row: number; transaction: Transaction; excluded: AccountExclusion | null }[];
+    depositCount: number;
+  } | null;
 }
 
 const DATE = /^(\d{4})\s*([./-])\s*(\d{1,2})\s*\2\s*(\d{1,2})\.?\s*(?:\([월화수목금토일]\))?(?:[T\s]+(?:오전|오후|AM|PM)?\s*(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?)?$/i;
@@ -148,7 +156,7 @@ export function previewRows(
   }
 
   const result: StatementPreview = {
-    transactions: [], errors: [], needsCancellationMode: false, suggestedPeriod: null,
+    transactions: [], errors: [], needsCancellationMode: false, suggestedPeriod: null, account: null,
     billingAmountOnly: BILLING.test(normalize(cell(header.row.cells, mapping.amount)).replace(/\s|\([^)]*\)/g, "")),
   };
   const won = isKrwHeader(cell(header.row.cells, mapping.amount));
@@ -193,4 +201,140 @@ export function previewRows(
   }
   result.suggestedPeriod = prepared.declared ?? inferred;
   return result;
+}
+
+const HOLDER = /(?:예금주|계좌주|명의인|성명|고객명|회원명)(?:명)?\s*[:：]?\s*([가-힣]{2,5}|[a-z]+(?: [a-z]+){0,3})(?=[\s,(]|$)/gi;
+const CARRIED = /^(?:(?:전월|전일|전기|차기)?이월(?:금액|잔액|금)?|(?:기초|전일|전월|최종)잔액)$/;
+const UNKNOWN_DIRECTION = "입금과 출금을 구분할 수 없어요.";
+
+function accountHolders(rows: SheetRow[], headerRow: number): string[] {
+  const names = new Set<string>();
+  for (const row of rows) {
+    if (row.number >= headerRow) break;
+    for (const match of row.cells.map(normalize).join(" ").matchAll(HOLDER)) {
+      const name = match[1].replace(/(?:고객)?님$/, "");
+      if (name.length > 1) names.add(name);
+    }
+  }
+  return [...names];
+}
+
+/** 출금은 양수, 입금은 음수다. 방향을 알 수 없거나 값이 잘못되면 이유를 돌려준다. */
+function accountAmount(cells: string[], columns: AccountColumns, signedFile: boolean): number | string {
+  const read = (index: number | null) => {
+    const text = normalize(cell(cells, index));
+    return blank(text) ? 0 : parseAmount(text);
+  };
+  if (columns.signed === null) {
+    const withdrawal = read(columns.withdrawal);
+    const deposit = read(columns.deposit);
+    if (withdrawal === null || deposit === null || withdrawal < 0 || deposit < 0) return "입출금액을 확인해 주세요.";
+    if (withdrawal && deposit) return UNKNOWN_DIRECTION;
+    return withdrawal || -deposit;
+  }
+  const amount = read(columns.signed);
+  if (amount === null) return "거래금액을 확인해 주세요.";
+  if (!amount) return 0;
+  const words = [columns.direction, columns.type].map((i) => normalize(cell(cells, i)).replace(/\s/g, ""));
+  // 취소나 정정은 원래 방향의 반대일 수 있어 이름만으로 정하지 않는다.
+  const word = words.find((value) => /^(?:출금|입금|지급|인출)/.test(value) && !/취소|정정/.test(value));
+  const outgoing = word === undefined ? null : !word.startsWith("입금");
+  if (signedFile) {
+    if (outgoing !== null && outgoing !== amount < 0) return UNKNOWN_DIRECTION;
+    return -amount;
+  }
+  if (outgoing === null) return UNKNOWN_DIRECTION;
+  return outgoing ? amount : -amount;
+}
+
+/** 원문 이름·거래 방식·잔액은 이 함수 안에서만 쓰고, 가린 거래만 돌려준다. */
+export function readAccountRows(
+  rows: SheetRow[], header: Header, columns: AccountColumns, excel1904?: boolean,
+): StatementPreview {
+  const holders = accountHolders(rows, header.row.number);
+  const dateIndex = header.mapping.date;
+  const amounts = [columns.withdrawal, columns.deposit, columns.signed];
+  const used = [dateIndex, columns.type, columns.description, columns.counterpart, columns.direction, ...amounts, header.currency]
+    .filter((i): i is number => i !== null);
+  const body = rows.filter((row) => row.number > header.row.number);
+  const signedFile = columns.signed !== null && body.some((row) => {
+    const text = normalize(cell(row.cells, columns.signed));
+    return text.startsWith("+") || (parseAmount(text) ?? 0) < 0;
+  });
+
+  const account: NonNullable<StatementPreview["account"]> = { entries: [], depositCount: 0 };
+  const errors: StatementPreview["errors"] = [];
+  let inferred: StatementPeriod | null = null;
+  let candidates = 0;
+  let directed = 0;
+  for (const row of body) {
+    const value = (i: number | null) => normalize(cell(row.cells, i));
+    const error = (reason: string) => errors.push({ row: row.number, reason });
+    if (row.ambiguousLayout) {
+      if (++candidates > 5000) throw new Error(LIMIT_MESSAGE);
+      directed++;
+      error("PDF에서 글자가 걸쳐 있는 열을 확인해 주세요.");
+      continue;
+    }
+    if (used.every((i) => value(i) === normalize(cell(header.row.cells, i)))) continue;
+    const dateText = value(dateIndex);
+    const labels = [dateText, value(columns.type), value(columns.description)];
+    if (labels.some((text) => isTotal(text) || CARRIED.test(text.replace(/\s/g, ""))) ||
+        (!dateText && row.cells.some((text) => text && isTotal(text)))) continue;
+    // 표 아래의 안내문과 다음 줄로 넘어간 내용에는 금액이 없다.
+    if (amounts.every((i) => blank(value(i)))) continue;
+
+    const amount = accountAmount(row.cells, columns, signedFile);
+    if (amount === 0) continue;
+    if (++candidates > 5000) throw new Error(LIMIT_MESSAGE);
+    if (amount !== UNKNOWN_DIRECTION) directed++;
+    const date = parseDate(dateText, dateIndex !== null && row.numeric?.has(dateIndex) ? excel1904 : undefined);
+    if (date) {
+      if (!inferred) inferred = { from: date, to: date };
+      if (date < inferred.from) inferred.from = date;
+      if (date > inferred.to) inferred.to = date;
+    }
+    if (row.cells.slice(header.row.cells.length).some(Boolean)) {
+      error("열 개수가 맞지 않아요. 금액의 쉼표와 구분자를 확인해 주세요.");
+      continue;
+    }
+    if (row.invalid && used.some((i) => row.invalid!.has(i))) {
+      error("원본 엑셀 셀의 오류를 확인해 주세요.");
+      continue;
+    }
+    if (typeof amount === "string") {
+      error(amount);
+      continue;
+    }
+    const text: AccountText = {
+      type: value(columns.type), description: value(columns.description), counterpart: value(columns.counterpart),
+    };
+    let result: ReturnType<typeof describeWithdrawal>;
+    if (amount > 0) result = describeWithdrawal(text, holders);
+    else {
+      const refund = describeRefund(text);
+      if (refund === null) {
+        account.depositCount++;
+        continue;
+      }
+      // 환불 가맹점에도 체크카드 결제와 같은 예금주 이름 규칙을 적용한다.
+      result = refund === TRANSFER_LABEL ? { merchant: refund, excluded: null }
+        : describeWithdrawal({ type: "체크카드", description: refund, counterpart: "" }, holders);
+    }
+    const currency = value(header.currency);
+    if (!blank(currency) && !/^(KRW|원|원화|대한민국원|₩)$/i.test(currency)) error("원화 거래금액을 확인해 주세요.");
+    else if (!date) error(BAD_DATE);
+    else account.entries.push({
+      row: row.number, excluded: result.excluded,
+      transaction: { occurredOn: date, merchant: result.merchant, amountKrw: amount },
+    });
+  }
+  if (candidates && !directed) {
+    throw new Error("입금과 출금을 구분할 수 없어요. 입금액과 출금액이 따로 표시된 명세서를 올려주세요.");
+  }
+  return {
+    transactions: account.entries.filter((entry) => !entry.excluded).map((entry) => entry.transaction),
+    errors, needsCancellationMode: false, billingAmountOnly: false,
+    suggestedPeriod: declaredPeriod(rows, header.row.number) ?? inferred, account,
+  };
 }

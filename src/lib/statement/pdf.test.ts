@@ -82,9 +82,9 @@ it("텍스트 없는 페이지가 섞인 PDF는 일부 거래만 분석하지 �
   await expect(readStatement(bytes, "예시.pdf")).rejects.toThrow(/텍스트|스캔/);
 });
 
-it("은행 잔액표와 PDF가 아닌 파일을 카드 명세서로 해석하지 않는다", async () => {
+it("거래 내용과 출금액이 없는 은행 표와 PDF가 아닌 파일은 거절한다", async () => {
   const bytes = await pdf(doc => line(doc, 40, ["거래일자", "입금액", "잔액"]));
-  await expect(readStatement(bytes, "예시.pdf")).rejects.toThrow(/카드 명세서/);
+  await expect(readStatement(bytes, "예시.pdf")).rejects.toThrow(/출금액/);
   await expect(readStatement(new TextEncoder().encode("date,merchant,amount"), "예시.pdf")).rejects.toThrow(/PDF/);
 });
 
@@ -129,4 +129,46 @@ it("두 열 사이에 걸쳐 위치가 불명확한 글자는 거래로 제출�
   expect(result.transactions).toHaveLength(1);
   expect(result.errors[0]?.reason).toMatch(/열/);
   expect(JSON.stringify(confirmStatement(result, "예시 카드", period).request)).not.toContain("모호한이름");
+});
+
+it("두 페이지 계좌 PDF에서 빈 입출금 칸을 구분하고 이름과 잔액을 버린다", async () => {
+  const bankHeader = ["거래일자", "거래구분", "내용", "출금액", "입금액"];
+  const bytes = await pdf(doc => {
+    doc.text("계좌번호 000-111-222222  예금주 가상주", 30, 20);
+    doc.text("조회기간 2026.11.01 ~ 2026.11.30", 30, 40);
+    line(doc, 60, ["총출금액", "총입금액", "잔액"]);
+    line(doc, 80, bankHeader);
+    line(doc, 100, ["2026.11.03", "이체", "가상인", "20,000", ""]);
+    line(doc, 120, ["2026.11.04", "급여", "가상직장", "", "777,777"]);
+    doc.addPage();
+    line(doc, 80, bankHeader, 6);
+    line(doc, 100, ["2026.11.05", "체크카드", "예시서점", "5,000", ""], 6);
+    line(doc, 120, ["2026.11.06", "체크카드취소", "예시서점", "", "1,000"], 6);
+    line(doc, 140, ["2026.11.07", "자동이체", "카드대금", "9,000", ""], 6);
+    line(doc, 160, ["합계", "", "", "34,000", "778,777"], 6);
+  });
+  const parsed = await readStatement(bytes, "예시.pdf");
+  expect(parsed.kind).toBe("account");
+  const preview = parsed.preview(parsed.mapping);
+  expect(preview.errors).toEqual([]);
+  expect(preview.suggestedPeriod).toEqual(period);
+  expect(preview.account?.depositCount).toBe(1);
+  expect(preview.account?.entries.map(e => [e.transaction.merchant, e.transaction.amountKrw, e.excluded])).toEqual([
+    ["계좌이체", 20000, null], ["예시서점", 5000, null], ["예시서점", -1000, null], ["카드 대금", 9000, "card_bill"],
+  ]);
+  expect(JSON.stringify([parsed, preview, confirmStatement(preview, "생활비", period)]))
+    .not.toMatch(/가상인|가상주|가상직장|000-111|777/);
+});
+
+it("계좌 PDF에서 열에 걸친 행은 원문 없이 오류로 센다", async () => {
+  const bytes = await pdf(doc => {
+    line(doc, 50, ["거래일자", "거래구분", "내용", "출금액", "입금액"]);
+    line(doc, 70, ["2026-11-03", "체크카드", "가상서점", "500"]);
+    line(doc, 90, ["2026-11-04", "", "", "2,000"]);
+    doc.text("어느열인지모호한이름의거래상대", 195, 90, { lineBreak: false });
+  });
+  const preview = (parsed => parsed.preview(parsed.mapping))(await readStatement(bytes, "예시.pdf"));
+  expect(preview.transactions).toHaveLength(1);
+  expect(preview.errors).toHaveLength(1);
+  expect(JSON.stringify(preview)).not.toContain("모호한이름");
 });

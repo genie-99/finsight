@@ -1,10 +1,10 @@
 import { getDocument, GlobalWorkerOptions, version, type PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
-import { findHeader, type Header, type SheetRow } from "./columns";
+import { findHeader, headerScore, type Header, type SheetRow } from "./columns";
 import { PdfPasswordError, type Table } from "./read";
 import { declaredPeriod, parseDate, type StatementPeriod } from "./rows";
 
-const LAYOUT = "PDF에서 날짜·가맹점·원화 금액이 있는 거래 표를 구분하지 못했어요. 카드사의 CSV나 엑셀 명세서를 이용해 주세요.";
-const NO_TEXT = "텍스트를 읽을 수 없는 페이지가 있어요. 스캔본은 카드사에서 글자를 선택할 수 있는 PDF로 다시 내려받아 주세요.";
+const LAYOUT = "PDF에서 날짜·가맹점이나 내용·원화 금액이 있는 거래 표를 구분하지 못했어요. 카드사나 은행의 CSV나 엑셀 명세서를 이용해 주세요.";
+const NO_TEXT = "텍스트를 읽을 수 없는 페이지가 있어요. 스캔본은 카드사나 은행에서 글자를 선택할 수 있는 PDF로 다시 내려받아 주세요.";
 const COMPLEX = "PDF가 너무 커서 읽을 수 없어요. 조회 기간을 나누어 내려받아 주세요.";
 class PdfTableError extends Error {}
 
@@ -65,23 +65,24 @@ function wordGroups(line: Word[]) {
   return groups;
 }
 
+const HEADING = /^[가-힣a-zA-Z ()/]*$/;
+
 function headings(line: Word[], number: number, next?: Word[]) {
   const groups = wordGroups(line);
   const cells = groups.map(joined);
   const header = findHeader([{ cells, number }]);
-  if (header?.account) throw new PdfTableError("지금은 카드 명세서만 분석할 수 있어요.");
   // 제목 사이 여백의 중간을 경계로 잡아 오른쪽 정렬 금액과 비어 있는 열도 유지한다.
   const boundaries = groups.slice(1).map((group, i) => (groups[i].at(-1)!.end + group[0].x) / 2);
-  if (header?.matches === 3) return { header, boundaries, lines: 1 };
+  if (header && headerScore(header) >= 3) return { header, boundaries, lines: 1 };
   if (next && groups.length >= 3 && next[0].y - line[0].y < line[0].height * 1.8 &&
-      cells.every(cell => /^[가-힣a-zA-Z ()]+$/.test(cell))) {
+      cells.every(cell => HEADING.test(cell))) {
     const lower = tableCells(next, boundaries);
-    if (lower.every(cell => /^[가-힣a-zA-Z ()]*$/.test(cell))) {
+    if (lower.every(cell => HEADING.test(cell))) {
       const wrapped = findHeader([{ number, cells: cells.map((label, i) => label + lower[i]) }]);
-      if (wrapped?.account) throw new PdfTableError("지금은 카드 명세서만 분석할 수 있어요.");
-      if (wrapped?.matches === 3) return { header: wrapped, boundaries, lines: 2 };
+      if (wrapped && headerScore(wrapped) >= 3) return { header: wrapped, boundaries, lines: 2 };
     }
   }
+  if (header?.account) return { header, boundaries, lines: 0 };
   return header && header.matches >= 2 ? { header, boundaries, lines: 1 } : null;
 }
 
@@ -128,6 +129,7 @@ export async function readPdf(bytes: Uint8Array, password?: string): Promise<Tab
     let first: Header | undefined;
     let boundaries: number[] = [];
     let number = 0;
+    let accountProblem: string | null = null;
     for (let p = 1; p <= doc.numPages; p++) {
       const page = await doc.getPage(p);
       try {
@@ -136,7 +138,9 @@ export async function readPdf(bytes: Uint8Array, password?: string): Promise<Tab
           const line = lines[i];
           number++;
           const layout = headings(line, number, lines[i + 1]);
-          if (layout) {
+          // 거래 표 위의 잔액 요약에는 필요한 열이 없다. 표를 끝까지 못 찾으면 부족한 열을 알린다.
+          if (layout?.lines === 0) accountProblem ??= layout.header.account?.problem ?? null;
+          else if (layout) {
             if (!first) {
               first = layout.header;
               rows.push(first.row);
@@ -149,7 +153,7 @@ export async function readPdf(bytes: Uint8Array, password?: string): Promise<Tab
             continue;
           }
           const text = joined(line);
-          if (/^(?:(?:명세서|이용|조회|대상|사용|승인|거래)\s*기간|회원명|성명|이용자명|고객명|카드명의자)/.test(text)) {
+          if (/^(?:(?:명세서|이용|조회|대상|사용|승인|거래)\s*기간|회원명|성명|이용자명|고객명|카드명의자|예금주|계좌주)/.test(text) || (!first && /예금주|계좌주/.test(text))) {
             metadata.push({ number: 0, cells: [text] });
             continue;
           }
@@ -166,7 +170,7 @@ export async function readPdf(bytes: Uint8Array, password?: string): Promise<Tab
         page.cleanup();
       }
     }
-    if (!first) throw new PdfTableError(LAYOUT);
+    if (!first) throw new PdfTableError(accountProblem ?? LAYOUT);
     const period = declaredPeriod(metadata, first.row.number);
     if (period) {
       for (const row of rows.slice(1)) {
@@ -181,7 +185,7 @@ export async function readPdf(bytes: Uint8Array, password?: string): Promise<Tab
     if (error instanceof Error && error.name === "PasswordException") {
       throw new PdfPasswordError(password ? "PDF 비밀번호를 다시 확인해 주세요." : "PDF를 열려면 비밀번호가 필요해요.");
     }
-    throw new Error("PDF를 읽지 못했어요. 카드사에서 다시 내려받아 주세요.");
+    throw new Error("PDF를 읽지 못했어요. 카드사나 은행에서 다시 내려받아 주세요.");
   } finally {
     await task.destroy();
   }

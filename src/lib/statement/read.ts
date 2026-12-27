@@ -1,11 +1,10 @@
 import Papa from "papaparse";
 import type { WorkSheet } from "xlsx";
-import { findHeader, HEADER_SEARCH_ROWS, type Header, type SheetRow } from "./columns";
+import { findHeader, headerScore, HEADER_SEARCH_ROWS, type Header, type SheetRow } from "./columns";
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 export const LIMIT_MESSAGE = "파일은 10MB, 거래는 5,000건까지 읽을 수 있어요. 기간을 나누어 올려주세요.";
 const EMPTY = "거래 열을 찾지 못했어요. 날짜, 가맹점, 원화 금액 열이 있는 명세서를 확인해 주세요.";
-const ACCOUNT = "지금은 카드 명세서만 분석할 수 있어요.";
 
 export interface Table {
   rows: SheetRow[];
@@ -29,7 +28,7 @@ function parseCsv(text: string): Table {
     const sample = Papa.parse<string[]>(text, { delimiter: candidate, preview: HEADER_SEARCH_ROWS });
     const header = findHeader(sample.data.map((cells, i) => ({ number: i + 1, cells })));
     if (!header) continue;
-    const score = (header.account ? 4 : header.matches) * 100 + Math.min(header.row.cells.length, 99);
+    const score = headerScore(header) * 100 + Math.min(header.row.cells.length, 99);
     if (score > best) {
       delimiter = candidate;
       best = score;
@@ -50,7 +49,7 @@ function parseCsv(text: string): Table {
   });
   const header = findHeader(rows);
   if (!header) throw new Error(EMPTY);
-  if (header.account) throw new Error(ACCOUNT);
+  if (header.account?.problem) throw new Error(header.account.problem);
   return { rows, header };
 }
 
@@ -91,12 +90,12 @@ async function parseWorkbook(data: Uint8Array | string): Promise<Table> {
     const rows = readRows(workbook.Sheets[name]);
     const header = findHeader(rows);
     if (!header) continue;
-    if (header.account) throw new Error(ACCOUNT);
     const table = { rows, header, excel1904: Boolean(workbook.Workbook?.WBProps?.date1904) };
-    if (header.matches === 3) return table;
-    if (!fallback || fallback.header.matches < header.matches) fallback = table;
+    if (headerScore(header) >= 3) return table;
+    if (!fallback || headerScore(fallback.header) < headerScore(header)) fallback = table;
   }
   if (!fallback) throw new Error(EMPTY);
+  if (fallback.header.account?.problem) throw new Error(fallback.header.account.problem);
   return fallback;
 }
 
