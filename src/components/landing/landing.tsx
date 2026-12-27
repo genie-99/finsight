@@ -12,8 +12,8 @@ function Start({ open, label = "시작하기" }: { open: boolean; label?: string
 }
 
 const steps = [
-  ["올려요.", "카드사에서 받은 CSV, 엑셀, PDF 명세서를 골라요."],
-  ["확인해요.", "날짜, 가맹점, 금액을 읽을 열과 분석할 기간을 확인해요."],
+  ["올려요.", "카드사나 은행에서 받은 CSV, 엑셀, PDF 명세서를 골라요."],
+  ["확인해요.", "읽은 거래와 분석할 기간을 확인해요."],
   ["봐요.", "카테고리별 지출과 확인할 결제를 한눈에 살펴봐요."],
 ];
 export function Landing({ open }: { open: boolean }) {
@@ -135,7 +135,7 @@ export function Landing({ open }: { open: boolean }) {
         <div className="wrap">
           <h2>카드번호는 보내지 않아요.</h2>
           <p className="section-intro">
-            명세서 원본은 내 기기에 둬요. 가맹점 이름과 카드 별칭에 든 긴 번호도 기기에서 가려요.
+            명세서 원본은 내 기기에 둬요. 긴 번호는 기기에서 가리고 송금 상대의 이름은 ‘계좌이체’로 바꿔요.
           </p>
           <Link className="text-link" href="/privacy">
             개인정보 처리방침 보기 ›

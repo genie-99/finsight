@@ -137,3 +137,44 @@
   overflow: auto;
   margin-top: 8px;
 }
+.kept {
+  margin-top: 24px;
+}
+.kept summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--blue);
+  cursor: pointer;
+}
+.entries {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+.entries li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding-block: 4px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.entries strong,
+.entries small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.entries small {
+  color: var(--muted);
+}
+.entries button {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--blue);
+  font-size: 14px;
+  cursor: pointer;
+}

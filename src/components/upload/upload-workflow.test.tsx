@@ -1,7 +1,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { initialUploadState, uploadReducer, type ExampleFile } from "@/lib/upload-flow";
-import { analyzeStatement, MemberUpload, readMemberFile, StatementReview, UploadStep, UploadWorkflow } from "./upload-workflow";
+import {
+  analyzeStatement, defaultExcluded, MemberUpload, periodTotals, readMemberFile, selectedTransactions,
+  StatementReview, toggleRow, UploadStep, UploadWorkflow,
+} from "./upload-workflow";
 
 it("회원용 파일 선택기가 PDF를 받고 지원 범위를 안내한다", () => {
   const html = renderToStaticMarkup(<MemberUpload aliases={[]} remaining={1} notice="" />);
@@ -170,4 +173,77 @@ it.each([
   vi.stubGlobal("fetch", async () => Response.json({ error, message }, { status }));
   const file = await statement();
   await expect(analyzeStatement(file.preview(file.mapping), "가상 카드", period)).rejects.toThrow(expected);
+});
+
+const accountFile = () => readMemberFile(csv(
+  "예금주,가상주",
+  "거래일자,거래구분,내용,출금액,입금액,잔액",
+  "2026-10-30,체크카드,가상문구,900,,8765432",
+  "2026-11-01,이체,가상인,3200,,8765432",
+  "2026-11-02,체크카드,가상서점,4500,,8765432",
+  "2026-11-03,자동이체,카드대금,12000,,8765432",
+  "2026-11-04,급여,가상직장,,654321,8765432",
+  "2026-11-05,체크카드취소,가상서점,,500,8765432",
+));
+
+it("계좌 파일은 뺀 거래와 이유를 보여주고 카드 전용 입력을 숨긴다", async () => {
+  const file = await accountFile();
+  const html = renderToStaticMarkup(
+    <StatementReview file={file} aliases={["지난 카드", "계좌 · 월급 통장"]} remaining={2} onReset={() => {}} />,
+  );
+  for (const text of ["계좌 명세서", "계좌 별칭", "지출에서 뺀 거래 1건", "12,000원", "카드 대금", "다시 넣기", "빼기",
+    "입금 1건은 저장하지 않아요", "계좌이체", "체크카드", "8,600원", "−500원", 'value="월급 통장"']) expect(html).toContain(text);
+  expect(html).not.toMatch(/<select|별도 전표|청구금액|지난 카드|가상인|가상주|가상직장|8765432|654321/);
+  expect(html).toMatch(/aria-label="[^"]*11월 3일[^"]*카드 대금[^"]*12,000원[^"]*다시 넣기"/);
+  const card = renderReview(await statement());
+  expect(card.match(/<select\b/g)).toHaveLength(3);
+  expect(card).not.toMatch(/지출에서 뺀 거래|계좌 별칭/);
+});
+
+it("카드 파일의 별칭 목록에는 계좌 별칭을 넣지 않는다", async () => {
+  const html = renderToStaticMarkup(
+    <StatementReview file={await statement()} aliases={["지난 카드", "계좌 · 월급 통장"]} remaining={2} onReset={() => {}} />,
+  );
+  expect(html).toContain("지난 카드");
+  expect(html).not.toContain("월급 통장");
+});
+
+it("다시 넣고 뺀 뒤의 화면 합계와 요청이 같고 뺀 거래는 보내지 않는다", async () => {
+  const file = await accountFile();
+  const preview = file.preview(file.mapping);
+  const initial = defaultExcluded(preview);
+  expect([...initial]).toEqual([6]);
+  const changed = toggleRow(toggleRow(initial, 6), 4);
+  expect([...initial]).toEqual([6]);
+  const send = vi.fn().mockImplementation(async () => Response.json({ classificationMethod: "local" }));
+  vi.stubGlobal("fetch", send);
+  vi.stubGlobal("window", { location: { replace: vi.fn() } });
+  for (const excluded of [initial, changed]) {
+    send.mockClear();
+    await analyzeStatement(preview, "월급 통장", period, excluded);
+    const raw = send.mock.calls[0][1].body;
+    const body = JSON.parse(raw);
+    const totals = periodTotals(selectedTransactions(preview, excluded), period);
+    expect(body.source).toBe("계좌 · 월급 통장");
+    expect(body.transactions).toHaveLength(totals.count);
+    expect(body.transactions.reduce((sum: number, tx: { amountKrw: number }) => sum + tx.amountKrw, 0))
+      .toBe(totals.paid + totals.refunded);
+    expect(Object.keys(body).sort()).toEqual(["period", "source", "transactions", "unreadRowCount"]);
+    expect(raw).not.toMatch(/가상인|가상주|가상직장|가상문구|8765432|654321|excluded/);
+    expect(raw.includes("카드 대금")).toBe(excluded === changed);
+    expect(raw.includes("계좌이체")).toBe(excluded === initial);
+  }
+});
+
+it("모든 거래가 빠진 계좌는 다시 넣기 전까지 분석을 시작할 수 없다", async () => {
+  const html = renderReview(await readMemberFile(csv("거래일자,거래구분,내용,출금액,입금액", "2026-11-03,자동이체,카드대금,12000,")));
+  expect(html).toContain("다시 넣기");
+  expect(html).toContain("거래가 없어요");
+  expect(html).not.toMatch(/<button(?![^>]*disabled)[^>]*>분석 시작/);
+});
+
+it("거래가 많으면 나누어 보여준다", async () => {
+  const html = renderReview(await readMemberFile(csv("거래일자,거래구분,내용,출금액,입금액", ...Array(120).fill("2026-11-03,체크카드,가상서점,100,"))));
+  expect(html.match(/빼기<\/button>/g)).toHaveLength(50);
+  expect(html).toContain("70건 더 보기");
 });

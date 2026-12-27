@@ -37,7 +37,10 @@
     {
       "step": 4,
       "name": "account-upload",
-      "status": "pending"
+      "status": "completed",
+      "summary": "StatementReview가 계좌 파일의 뺀 거래와 이유, 다시 넣기·빼기, 입금 건수, 중복 안내를 보여준다. selectedTransactions·periodTotals·toggleRow로 화면 합계와 요청을 맞춘다. 별칭 목록은 접두사로 카드와 계좌를 나눈다. 랜딩과 파일 선택 문구에 은행을 더했다.",
+      "started_at": "2026-12-27T20:07:04+0900",
+      "completed_at": "2026-12-27T20:07:04+0900"
     },
     {
       "step": 5,

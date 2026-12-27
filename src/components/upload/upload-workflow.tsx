@@ -21,7 +21,7 @@ import {
 } from "@/lib/upload-flow";
 import { maskSensitiveNumbers } from "@/lib/masking";
 import {
-  confirmStatement, readStatement, MAX_FILE_BYTES, type CancellationMode, type StatementFile,
+  ACCOUNT_SOURCE_PREFIX, confirmStatement, readStatement, MAX_FILE_BYTES, type CancellationMode, type StatementFile,
   type StatementMapping, type StatementPeriod, type StatementPreview,
 } from "@/lib/statement";
 import { LIMIT_MESSAGE, PdfPasswordError } from "@/lib/statement/read";
@@ -67,11 +67,11 @@ function ChooseFile({
   return (
     <>
       <h1 tabIndex={-1}>
-        명세서 올리기. <span>카드사에서 받은 파일로 시작해요.</span>
+        명세서 올리기. <span>카드사나 은행에서 받은 파일로 시작해요.</span>
       </h1>
       <div className="file-well">
         <FileIcon width="32" height="32" />
-        <h2 className="card-title">카드 명세서 파일</h2>
+        <h2 className="card-title">카드·계좌 명세서 파일</h2>
         <p className="caption">CSV, XLS, XLSX, PDF</p>
         <Button disabled>파일 고르기</Button>
       </div>
@@ -170,7 +170,8 @@ function ChooseColumns({ sample, dispatch }: { sample: UploadSample; dispatch: S
   );
 }
 
-function StatementInputs({ alias, aliases, onAliasChange, period, onPeriodChange }: {
+function StatementInputs({ account = false, alias, aliases, onAliasChange, period, onPeriodChange }: {
+  account?: boolean;
   alias: string;
   aliases?: string[];
   onAliasChange: (value: string) => void;
@@ -180,9 +181,9 @@ function StatementInputs({ alias, aliases, onAliasChange, period, onPeriodChange
   return (
     <div className={styles.inputs}>
       <label>
-        카드 별칭
-        <input type="text" maxLength={30} autoComplete="off" required value={alias}
-          list={aliases?.length ? "previous-aliases" : undefined} placeholder="생활비 카드"
+        {account ? "계좌 별칭" : "카드 별칭"}
+        <input type="text" maxLength={account ? 30 - ACCOUNT_SOURCE_PREFIX.length : 30} autoComplete="off" required value={alias}
+          list={aliases?.length ? "previous-aliases" : undefined} placeholder={account ? "생활비 통장" : "생활비 카드"}
           onChange={event => onAliasChange(event.currentTarget.value)}
           onBlur={() => onAliasChange(maskSensitiveNumbers(alias.trim()))} />
       </label>
@@ -364,8 +365,9 @@ class AnalysisError extends Error {
   }
 }
 
-export async function analyzeStatement(preview: StatementPreview, alias: string, period: StatementPeriod) {
-  const { request } = confirmStatement(preview, alias, period);
+export async function analyzeStatement(preview: StatementPreview, alias: string, period: StatementPeriod,
+  excludedRows?: ReadonlySet<number>) {
+  const { request } = confirmStatement(preview, alias, period, excludedRows);
   let response: Response;
   try {
     response = await fetch("/api/analyses", {
@@ -394,9 +396,27 @@ function readPreview(file: StatementFile, mapping: StatementMapping, mode?: Canc
   }
 }
 
-function periodTotals(preview: StatementPreview, { from, to }: StatementPeriod) {
+type Entry = NonNullable<StatementPreview["account"]>["entries"][number];
+
+export function defaultExcluded(preview: StatementPreview): ReadonlySet<number> {
+  return new Set(preview.account?.entries.filter(entry => entry.excluded).map(entry => entry.row));
+}
+
+export function toggleRow(excluded: ReadonlySet<number>, row: number): ReadonlySet<number> {
+  const next = new Set(excluded);
+  if (!next.delete(row)) next.add(row);
+  return next;
+}
+
+export function selectedTransactions(preview: StatementPreview, excluded: ReadonlySet<number>) {
+  return preview.account
+    ? preview.account.entries.filter(entry => !excluded.has(entry.row)).map(entry => entry.transaction)
+    : preview.transactions;
+}
+
+export function periodTotals(transactions: StatementPreview["transactions"], { from, to }: StatementPeriod) {
   const totals = { count: 0, paid: 0, refunded: 0, excludedCount: 0, excludedAmount: 0 };
-  for (const { occurredOn, amountKrw } of preview.transactions) {
+  for (const { occurredOn, amountKrw } of transactions) {
     if (occurredOn < from || occurredOn > to) {
       totals.excludedCount++;
       totals.excludedAmount += amountKrw;
@@ -409,6 +429,55 @@ function periodTotals(preview: StatementPreview, { from, to }: StatementPeriod) 
   return totals;
 }
 
+const exclusionReason = { card_bill: "카드 대금", own_transfer: "본인 계좌 이체" };
+const ENTRY_PAGE = 50;
+
+function EntryList({ entries, action, onToggle }: {
+  entries: Entry[]; action: "다시 넣기" | "빼기"; onToggle: (row: number) => void;
+}) {
+  const [limit, setLimit] = useState(ENTRY_PAGE);
+  return <>
+    <ul className={styles.entries}>{entries.slice(0, limit).map(({ row, transaction, excluded }) => {
+      const { occurredOn, merchant, amountKrw } = transaction;
+      const reason = action === "다시 넣기" ? (excluded ? exclusionReason[excluded] : "직접 뺐어요") : "";
+      return <li key={row}>
+        <span>
+          <strong>{merchant}</strong>
+          <small>{formatDate(occurredOn)}{reason && reason !== merchant && ` · ${reason}`}</small>
+        </span>
+        <span>{formatKrw(amountKrw)}</span>
+        <button type="button" onClick={() => onToggle(row)}
+          aria-label={`${formatDate(occurredOn)} ${merchant} ${formatKrw(amountKrw)} ${action}`}>{action}</button>
+      </li>;
+    })}</ul>
+    {entries.length > limit && <Button size="sm" variant="secondary" onClick={() => setLimit(limit + ENTRY_PAGE)}>
+      {entries.length - limit}건 더 보기
+    </Button>}
+  </>;
+}
+
+function AccountEntries({ account, excluded, period, onToggle }: {
+  account: NonNullable<StatementPreview["account"]>; excluded: ReadonlySet<number>;
+  period: StatementPeriod; onToggle: (row: number) => void;
+}) {
+  const inPeriod = account.entries.filter(({ transaction: { occurredOn } }) => occurredOn >= period.from && occurredOn <= period.to);
+  const removed = inPeriod.filter(entry => excluded.has(entry.row));
+  const kept = inPeriod.filter(entry => !excluded.has(entry.row));
+  const removedKrw = removed.reduce((sum, entry) => sum + entry.transaction.amountKrw, 0);
+  return <>
+    <section className={styles.notice} aria-label="지출에서 뺀 거래">
+      <strong>지출에서 뺀 거래 {removed.length}건 · {formatKrw(removedKrw)}</strong>
+      <p>카드 대금과 본인 계좌로 보낸 돈은 지출에서 빼요. 잘못 빠졌다면 다시 넣어 주세요.</p>
+      {removed.length > 0 && <EntryList entries={removed} action="다시 넣기" onToggle={onToggle} />}
+    </section>
+    {kept.length > 0 && <details className={styles.kept}>
+      <summary>분석할 거래 {kept.length}건 보기</summary>
+      <EntryList entries={kept} action="빼기" onToggle={onToggle} />
+    </details>}
+    {account.depositCount > 0 && <p className={styles.hint}>입금 {account.depositCount}건은 저장하지 않아요.</p>}
+  </>;
+}
+
 type ReviewProps = { aliases: string[]; remaining: number };
 export function StatementReview({ file, aliases, remaining, onReset }: ReviewProps & {
   file: StatementFile; onReset: () => void;
@@ -417,13 +486,19 @@ export function StatementReview({ file, aliases, remaining, onReset }: ReviewPro
   const [mode, setMode] = useState<CancellationMode>();
   const [alias, setAlias] = useState("");
   const [chosenPeriod, setChosenPeriod] = useState<StatementPeriod>();
+  const [excluded, setExcluded] = useState<ReadonlySet<number>>(() =>
+    file.kind === "account" ? defaultExcluded(file.preview(file.mapping)) : new Set());
   const [failure, setFailure] = useState<AnalysisError | null>(null);
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
   const { preview, error } = useMemo(() => readPreview(file, mapping, mode), [file, mapping, mode]);
   const period = chosenPeriod ?? preview?.suggestedPeriod ?? { from: "", to: "" };
   const validPeriod = Boolean(period.from && period.to && period.from <= period.to);
-  const totals = preview && validPeriod ? periodTotals(preview, period) : null;
+  const isAccount = file.kind === "account";
+  const knownAliases = isAccount
+    ? aliases.filter(name => name.startsWith(ACCOUNT_SOURCE_PREFIX)).map(name => name.slice(ACCOUNT_SOURCE_PREFIX.length))
+    : aliases.filter(name => !name.startsWith(ACCOUNT_SOURCE_PREFIX));
+  const totals = preview && validPeriod ? periodTotals(selectedTransactions(preview, excluded), period) : null;
   const blocked = ["anonymous", "consent", "attempt_limit", "usage_limit", "busy", "overlap"].includes(failure?.reason ?? "");
   const canSubmit = !pending && !blocked && remaining > 0 && Boolean(
     alias.trim() && totals?.count && !preview?.needsCancellationMode,
@@ -436,7 +511,7 @@ export function StatementReview({ file, aliases, remaining, onReset }: ReviewPro
     setPending(true);
     setFailure(null);
     try {
-      await analyzeStatement(preview, alias, period);
+      await analyzeStatement(preview, alias, period, isAccount ? excluded : undefined);
     } catch (cause) {
       setFailure(cause instanceof AnalysisError ? cause : new AnalysisError(cause instanceof Error ? cause.message : unknownSave));
       setPending(false);
@@ -451,8 +526,11 @@ export function StatementReview({ file, aliases, remaining, onReset }: ReviewPro
     <Card>
       <form onSubmit={submit} onChange={clearEditableFailure}>
         <fieldset disabled={pending}>
-          <legend className="card-title">열과 기간을 확인해 주세요.</legend>
-          <div className={styles.selects}>
+          <legend className="card-title">{isAccount ? "계좌 명세서의 거래와 기간을 확인해 주세요." : "열과 기간을 확인해 주세요."}</legend>
+          {isAccount ? <div className={styles.notice}>
+            <p>송금 상대의 이름은 ‘계좌이체’로 바꿔 보내요. 드물게 남은 이름이 보이면 그 거래를 빼 주세요.</p>
+            <p>같은 체크카드의 카드사 명세서를 이미 올렸다면 두 번 집계돼요. 둘 중 하나만 올려 주세요.</p>
+          </div> : <div className={styles.selects}>
             {fields.map(({ key, label }) => (
               <label key={key}>{label}
                 <select value={mapping[key] ?? ""} onChange={event => {
@@ -466,7 +544,7 @@ export function StatementReview({ file, aliases, remaining, onReset }: ReviewPro
                 </select>
               </label>
             ))}
-          </div>
+          </div>}
           {error && <p role="status" className={styles.hint}>{error}</p>}
           {preview && <>
             {preview.billingAmountOnly && <p className={styles.notice}>이번 달 청구금액만 있는 명세서예요. 할부의 전체 이용금액과 다를 수 있어요.</p>}
@@ -480,7 +558,7 @@ export function StatementReview({ file, aliases, remaining, onReset }: ReviewPro
                   </label>)}
               </fieldset>
             )}
-            {preview.transactions.length > 0 && <table className={styles.preview}>
+            {!isAccount && preview.transactions.length > 0 && <table className={styles.preview}>
               <caption>읽은 거래 미리보기 · 처음 {Math.min(preview.transactions.length, 3)}건</caption>
               <thead><tr><th scope="col">날짜</th><th scope="col">가맹점</th><th scope="col">금액</th></tr></thead>
               <tbody>{preview.transactions.slice(0, 3).map((row, index) => <tr key={index}>
@@ -492,13 +570,15 @@ export function StatementReview({ file, aliases, remaining, onReset }: ReviewPro
               <p>원본에서 아래 행을 고쳐 다시 고를 수 있어요. 기존 기간과 겹치면 내역을 보존해요.</p>
               <ul className={styles.rowErrors}>{preview.errors.map(item => <li key={item.row}>{item.row}행 · {item.reason}</li>)}</ul>
             </div>}
-            <StatementInputs alias={alias} aliases={aliases} onAliasChange={setAlias}
+            <StatementInputs account={isAccount} alias={alias} aliases={knownAliases} onAliasChange={setAlias}
               period={period} onPeriodChange={setChosenPeriod} />
-            <p className={styles.hint}>같은 카드 별칭의 이 기간 내역을 교체해요. 별칭에는 이름을 넣지 마세요.</p>
+            <p className={styles.hint}>같은 {isAccount ? "계좌" : "카드"} 별칭의 이 기간 내역을 교체해요. 별칭에는 이름을 넣지 마세요.</p>
+            {preview.account && validPeriod && <AccountEntries account={preview.account} excluded={excluded} period={period}
+              onToggle={row => { setExcluded(current => toggleRow(current, row)); clearEditableFailure(); }} />}
             <div aria-live="polite">
               {totals && <StatementTotals totals={totals} />}
-              {!preview.needsCancellationMode && (!preview.transactions.length || totals?.count === 0)
-                ? <p className={styles.hint}>분석할 거래가 없어요. 열과 기간을 확인해 주세요.</p>
+              {!preview.needsCancellationMode && ((!isAccount && !preview.transactions.length) || totals?.count === 0)
+                ? <p className={styles.hint}>분석할 거래가 없어요. {isAccount ? "뺀 거래와 기간을" : "열과 기간을"} 확인해 주세요.</p>
                 : !validPeriod && <p className={styles.hint}>시작일과 종료일을 날짜순으로 입력해 주세요.</p>}
             </div>
           </>}
@@ -547,11 +627,11 @@ export function MemberUpload({ aliases, remaining, notice }: ReviewProps & { not
       ) : (
         <div className="file-well">
           <FileIcon width="32" height="32" />
-          <h2 className="card-title">카드 명세서 파일</h2>
+          <h2 className="card-title">카드·계좌 명세서 파일</h2>
           <p className="caption">CSV, XLS, XLSX, PDF · 최대 10MB, 5,000건</p>
           <p>파일은 브라우저에서 읽어요. 열과 기간을 확인하고 분석을 시작하면 가린 거래만 보내요.</p>
-          <p className="caption">PDF는 글자를 선택할 수 있는 카드사 명세서를 지원해요.</p>
-          <input type="file" hidden ref={picker} accept=".csv,.xls,.xlsx,.pdf" aria-label="카드 명세서 파일"
+          <p className="caption">PDF는 글자를 선택할 수 있는 카드사·은행 명세서를 지원해요.</p>
+          <input type="file" hidden ref={picker} accept=".csv,.xls,.xlsx,.pdf" aria-label="카드·계좌 명세서 파일"
             disabled={reading || remaining <= 0} onChange={event => {
               const selected = event.currentTarget.files?.[0];
               event.currentTarget.value = "";

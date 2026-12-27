@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: { default: `${SERVICE_NAME} · 카드값, 한눈에.`, template: `%s · ${SERVICE_NAME}` },
-  description: "카드 명세서 한 장으로 월별 지출과 확인할 결제를 살펴보세요.",
+  description: "카드·계좌 명세서로 월별 지출과 확인할 결제를 살펴보세요.",
   robots: { index: false, follow: false },
 };
 
