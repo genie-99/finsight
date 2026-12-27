@@ -15,7 +15,8 @@
       "name": "account-rules",
       "status": "completed",
       "summary": "src/lib/statement/account.ts와 account.test.ts에 AccountText·AccountExclusion 및 순수 함수 3개를 구현하고 87건을 검증했다. 행을 읽을 때 describeWithdrawal로 표시 이름과 카드 대금·본인 이체 제외 사유를 정하고 describeRefund가 null인 입금은 건수만 센다. isOpaqueAccountLabel은 계좌이체·현금 인출을 구분하고 ACCOUNT_SOURCE_PREFIX는 ‘계좌 · ’다.",
-      "started_at": "2026-12-27T19:53:47+0900"
+      "started_at": "2026-12-27T19:53:47+0900",
+      "completed_at": "2026-12-27T20:00:11+0900"
     },
     {
       "step": 2,
