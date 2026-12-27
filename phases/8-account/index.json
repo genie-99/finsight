@@ -1,0 +1,41 @@
+{
+  "project": "Finsight",
+  "phase": "8-account",
+  "steps": [
+    {
+      "step": 0,
+      "name": "account-decision",
+      "status": "pending"
+    },
+    {
+      "step": 1,
+      "name": "account-rules",
+      "status": "pending"
+    },
+    {
+      "step": 2,
+      "name": "account-reader",
+      "status": "pending"
+    },
+    {
+      "step": 3,
+      "name": "transfer-detection",
+      "status": "pending"
+    },
+    {
+      "step": 4,
+      "name": "account-upload",
+      "status": "pending"
+    },
+    {
+      "step": 5,
+      "name": "account-consent",
+      "status": "pending"
+    },
+    {
+      "step": 6,
+      "name": "verify-preview",
+      "status": "pending"
+    }
+  ]
+}
