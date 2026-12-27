@@ -8,7 +8,7 @@ const db = vi.hoisted(() => ({
 vi.mock("./supabase", () => ({ createRequestClient: db.request }));
 
 const client = { auth: { getUser: db.getUser }, from: db.from };
-const currentTerms = "2026-12-08";
+const currentTerms = "2026-12-27";
 function agreements() {
   const form = new FormData();
   for (const id of ["age", "terms", "privacy", "transfer"]) form.set(id, "on");

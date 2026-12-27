@@ -31,3 +31,13 @@ it.each(["/terms", "/settings", "/api/insights"])("%s 응답의 보안 헤더는
   expect(response.headers.get("x-content-type-options")).toBe("nosniff");
   expect(response.headers.get("referrer-policy")).toBe("no-referrer");
 });
+
+it("계좌 명세서에서 저장하는 항목과 저장하지 않는 항목, 이름 가리기의 한계를 밝힌다", () => {
+  const privacy = render(<Privacy />);
+  for (const text of ["출금 날짜", "계좌이체", "계좌 별칭", "잔액", "계좌번호", "예금주", "송금 상대", "드물게", "체크카드 취소"]) {
+    expect(privacy).toContain(text);
+  }
+  const terms = render(<Terms />);
+  expect(terms).toContain("카드·계좌 명세서");
+  expect(terms).toContain("본인의");
+});

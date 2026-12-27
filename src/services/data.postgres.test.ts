@@ -275,7 +275,7 @@ it.runIf(dockerImage)("PostgreSQL 연결 10개가 경합해도 한 시도만 열
 }, 45000);
 
 describe("카드 연결 저장소", () => {
-  const terms = "2026-12-08";
+  const terms = "2026-12-27";
   const workerSession = session(a, serverKey) + `; set request.jwt.claims = '{"app_metadata":{"finsight_card_worker":true}}'`;
   const memberSession = (user = a) => session(user, serverKey) + "; set request.jwt.claims = '{}'";
   async function connect() {

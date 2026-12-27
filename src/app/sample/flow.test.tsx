@@ -62,7 +62,7 @@ it("키 없는 무료 체험은 샘플로 이동하며 유료 상세를 숨긴�
 it.each([
   ["비로그인", false, null, "/login"],
   ["동의 없음", true, null, "/consent"],
-  ["이전 약관", true, "older", "/consent"],
+  ["이전 약관", true, "2026-12-08", "/consent"],
 ] as const)("%s 상태에서는 업로드와 로그인 후 대시보드 모두 접근을 제한한다", async (_, signedIn, version, path) => {
   vi.stubEnv("SERVICE_OPEN", "true");
   account(signedIn, version);
@@ -86,7 +86,7 @@ it("공개를 멈추면 로그인한 회원은 설정으로 이동해 로그아�
 
 it("동의를 마친 실제 계정에서는 예시 업로드와 주소의 프로 요금제를 적용하지 않는다", async () => {
   vi.stubEnv("SERVICE_OPEN", "true");
-  account(true, "2026-12-08");
+  account(true, "2026-12-27");
   await expect(Dashboard(memberRequest())).rejects.toMatchObject(redirectsTo("/upload"));
   const upload = renderToStaticMarkup(await Upload(memberRequest()));
   expect(upload).toContain("명세서");

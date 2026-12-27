@@ -45,7 +45,10 @@
     {
       "step": 5,
       "name": "account-consent",
-      "status": "pending"
+      "status": "completed",
+      "summary": "TERMS_VERSION을 2026-12-27로 올리고 처리방침·약관 초안에 계좌 항목과 이름 가리기의 한계를 적었다. 해외 이전 항목(가맹점 이름과 집계)은 실제와 같아 그대로 뒀다. 이전 약관에 동의한 회원의 가상 카드 수집은 card_collectible이 현재 버전을 요구하므로 다시 동의할 때까지 멈춘다.",
+      "started_at": "2026-12-27T20:10:08+0900",
+      "completed_at": "2026-12-27T20:10:08+0900"
     },
     {
       "step": 6,
