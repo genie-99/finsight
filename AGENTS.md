@@ -1,6 +1,6 @@
 # 프로젝트: Finsight
 
-카드 명세서(CSV·엑셀·PDF)를 올리면 어디에 돈을 썼고 어디서 새는지 보여주는 유료 구독 웹 서비스.
+카드 명세서나 계좌 명세서(CSV·엑셀·PDF)를 올리면 어디에 돈을 썼고 어디서 새는지 보여주는 유료 구독 웹 서비스.
 기준 문서는 `docs/`다. 제품은 `PRD.md`, 구조와 규칙은 `ARCHITECTURE.md`, 결정은 `ADR.md`, 화면은 `DESIGN.md`, 개발 순서와 배포는 `ROADMAP.md`를 따른다.
 
 ## 기술 스택
@@ -13,7 +13,7 @@
 - CRITICAL: 이 저장소는 공개다. API 키, 실제 거래 내역, 개인정보를 코드·테스트·커밋에 넣지 마라. 테스트 데이터는 지어낸 값만 쓴다.
 - CRITICAL: 외부 서비스(Supabase, Claude, Polar)는 서버에서만 부른다. `src/services/` 파일은 `import "server-only"`로 시작한다.
 - CRITICAL: 사용자 ID는 서버 세션에서만 얻는다. 업로드, AI, 결제는 실행 전에 `SERVICE_OPEN`, 로그인, 가입 동의를 확인하고 AI는 사용 횟수도 확인한다.
-- CRITICAL: 명세서 원본, 이용자 이름, 카드번호를 서버나 AI로 보내지 마라.
+- CRITICAL: 명세서 원본, 이용자 이름, 송금 상대 이름, 카드번호, 계좌번호를 서버나 AI로 보내지 마라.
 - CRITICAL: `SUPABASE_SECRET_KEY`는 탈퇴에만 쓴다.
 - CRITICAL: `docs/PRD.md`의 공개 조건을 채우고 사용자가 확인하기 전에는 운영 환경의 `SERVICE_OPEN`을 켜지 마라.
 - CRITICAL: 금액 계산과 탐지는 코드가 한다. AI는 가맹점 분류와 문장 작성만 한다.

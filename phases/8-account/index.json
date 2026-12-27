@@ -5,7 +5,9 @@
     {
       "step": 0,
       "name": "account-decision",
-      "status": "pending"
+      "status": "completed",
+      "summary": "ADR·PRD·ARCHITECTURE·ROADMAP과 AGENTS·CLAUDE에 계좌 지출 분석 기준을 반영했다. 다음 단계의 account.ts는 송금 상대 가리기, 체크카드 환불 판별, 카드 대금·본인 이체 제외를 맡고 기존 API와 DB에서 source는 계좌 · {별칭}으로 구분한다.",
+      "started_at": "2026-12-27T19:49:46+0900"
     },
     {
       "step": 1,
@@ -37,5 +39,6 @@
       "name": "verify-preview",
       "status": "pending"
     }
-  ]
+  ],
+  "created_at": "2026-12-27T19:49:46+0900"
 }
