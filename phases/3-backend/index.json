@@ -1,0 +1,48 @@
+{
+  "project": "Finsight",
+  "phase": "3-backend",
+  "steps": [
+    {
+      "step": 0,
+      "name": "session-consent",
+      "status": "completed",
+      "started_at": "2026-12-08T19:33:36+0900",
+      "completed_at": "2026-12-08T19:38:00+0900",
+      "summary": "서버 세션·최신 가입 동의로 회원 화면을 보호하고 키 없는 샘플을 분리했다. OAuth·쿠키 갱신·본인 행 RLS를 포함한 전체 테스트 242개(지정 테스트 23개), lint, build와 로컬 HTTP 경로 6개를 검증했다. 실제 Google·카카오 로그인은 외부 실증 대기."
+    },
+    {
+      "step": 1,
+      "name": "storage",
+      "status": "completed",
+      "started_at": "2026-12-08T19:38:00+0900",
+      "completed_at": "2026-12-08T19:48:54+0900",
+      "summary": "거래·월별 요약·시도 기록의 원자적 저장과 전체 삭제를 구현하고, 두 가상 계정의 RLS, 서버 쓰기 권한, 한국 시간 월 한도, 부분 파일 겹침, 늦은 저장과 PostgreSQL 18 동시 연결 10개를 검증했다. 서비스 테스트 42개와 전체 268개, lint, build 통과."
+    },
+    {
+      "step": 2,
+      "name": "billing",
+      "status": "completed",
+      "started_at": "2026-12-08T19:48:54+0900",
+      "completed_at": "2026-12-08T19:56:13+0900",
+      "summary": "서버 세션 기준 Polar 구독 조회·결제·관리 포털·탈퇴 전 즉시 해지를 구현하고 조회 장애 시 무료 읽기와 쓰기 차단을 검증했다. 결제 테스트 35개, 설정 테스트 16개, 전체 316개와 lint·build 통과. 실제 Polar 샌드박스 결제는 외부 실증 대기."
+    },
+    {
+      "step": 3,
+      "name": "analysis-insights",
+      "status": "completed",
+      "started_at": "2026-12-08T19:56:13+0900",
+      "completed_at": "2026-12-08T20:08:46+0900",
+      "summary": "가린 가맹점 최대 500개 분류, 개발용 로컬 분류와 프로 월별 요약 API를 구현했다. 로컬 Supabase HTTP로 저장·성공 기록과 401·403·429를 확인했으며 지정 테스트 139개, 전체 380개, lint·build를 통과했다. 실제 Claude 호출과 비용 측정은 외부 실증 대기."
+    },
+    {
+      "step": 4,
+      "name": "verify-preview",
+      "status": "completed",
+      "started_at": "2026-12-08T20:08:46+0900",
+      "completed_at": "2026-12-08T20:11:32+0900",
+      "summary": "서버 접근 제어·RLS·모의 서비스 응답·PostgreSQL 동시 요청을 포함해 테스트 380개와 lint·build가 통과했다. 보호된 미리보기 dpl_5yYcVvJNmhwvtnVZg8px1dab7DrP의 READY를 확인했고, 실제 OAuth·Polar 샌드박스 결제·모델 비용은 최종 검증에 남겼다."
+    }
+  ],
+  "created_at": "2026-12-08T19:33:36+0900",
+  "completed_at": "2026-12-08T20:11:32+0900"
+}

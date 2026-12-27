@@ -1,9 +1,11 @@
 node_modules/
 .env*
 !.env.example
-*.csv
-*.xls
-*.xlsx
+*.[cC][sS][vV]
+*.[pP][dD][fF]
+public/pdfjs/
+*.[xX][lL][sS]
+*.[xX][lL][sS][xX]
 .vercel
 .next/
 out/
@@ -13,3 +15,8 @@ tsconfig.tsbuildinfo
 # phase execution outputs
 phases/**/phase*-output.json
 phases/**/step*-output.json
+
+# 화면 시안 캡처 (공개하지 않음)
+.design/
+supabase/.temp/
+supabase/.branches/
