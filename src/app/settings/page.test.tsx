@@ -73,8 +73,42 @@ it("실제 무료 회원에게 가격과 테스트 결제를 표시하고 결제
   expect(html).toContain("무료");
   expect(html).toContain("월 6,900원");
   expect(html).toContain("테스트 결제");
+  expect(html).toContain("실제 요금은 청구되지 않아요");
+  expect(html).not.toContain("전액 환불");
   expect(html).toContain("결제를 확인하고 있어요");
   expect(html).not.toContain("프로 미리보기");
+});
+
+it("운영 결제에서는 테스트 안내를 숨기고 자동 갱신과 환불 안내를 제공한다", async () => {
+  realMember();
+  vi.stubEnv("VERCEL_ENV", "production");
+  vi.stubEnv("POLAR_SERVER", "production");
+  vi.stubEnv("SERVICE_OPEN", "true");
+  vi.stubGlobal("fetch", async () => Response.json({ items: [], pagination: { max_page: 0, total_count: 0 } }));
+  const html = await settings();
+  expect(html).toContain("프로 결제하기");
+  expect(html).toContain("자동 갱신");
+  expect(html).toContain("전액 환불");
+  expect(html).not.toContain("테스트 결제");
+  expect(html).not.toContain("청구되지 않아요");
+});
+
+it("해지 예약 후에도 프로 권한, 한국 시간 기준 종료일과 테스트 결제 안내를 함께 보여준다", async () => {
+  realMember();
+  vi.stubEnv("SERVICE_OPEN", "true");
+  vi.stubGlobal("fetch", async () => Response.json({
+    items: [{ id: "00000000-0000-4000-8000-000000000003", customer: { external_id: "fixture-member" },
+      product_id: "fixture-product", status: "active", cancel_at_period_end: true, ended_at: null,
+      current_period_end: "2099-01-01T16:30:00Z", ends_at: "2099-01-01T16:30:00Z" }],
+    pagination: { max_page: 1, total_count: 1 },
+  }));
+  const html = await settings();
+  expect(html).toContain("현재 요금제는 프로");
+  expect(html).toContain("자동 갱신이 중단");
+  expect(html).toContain("2099년 1월 2일");
+  expect(html).toContain("실제 요금은 청구되지 않아요");
+  expect(html).toContain("구독 관리·취소");
+  expect(html).not.toMatch(/<button[^>]*>프로 테스트 결제/);
 });
 
 it("구독 조회에 실패하면 설정에 무료와 오류를 표시하고 결제 버튼 대신 관리 포털을 제공한다", async () => {

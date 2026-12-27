@@ -22,6 +22,10 @@ export const dynamic = "force-dynamic";
 
 type Props = { searchParams: Promise<{ plan?: string | string[]; billing?: string | string[]; account?: string | string[]; card?: string | string[] }> };
 
+const subscriptionTime = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul", dateStyle: "long", timeStyle: "short",
+});
+
 function BillingCard({ view, notice, serviceOpen }: { view: BillingView; notice?: string | string[]; serviceOpen: boolean }) {
   const verified = view.status === "verified";
   const checkout = verified && view.canCheckout && serviceOpen;
@@ -43,8 +47,17 @@ function BillingCard({ view, notice, serviceOpen }: { view: BillingView; notice?
       <h2>요금제</h2>
       <p>현재 요금제는 {view.plan === "pro" ? "프로" : "무료"}예요.</p>
       {message && <p role="status">{message}</p>}
-      {view.plan === "pro" && <p className="settings-note">프로 요금은 월 6,900원(부가세 포함)이에요.</p>}
-      {checkout && (
+      {verified && view.sandbox && (
+        <p className="settings-note">월 6,900원 프로 구독을 테스트하는 환경이에요. 실제 요금은 청구되지 않아요.</p>
+      )}
+      {verified && view.endsAt && (
+        <p className="settings-note">
+          자동 갱신이 중단됐어요. 한국 시간으로{" "}
+          <time dateTime={view.endsAt}>{subscriptionTime.format(new Date(view.endsAt))}</time>까지 프로를 이용할 수 있어요.
+        </p>
+      )}
+      {view.plan === "pro" && !view.sandbox && <p className="settings-note">프로 요금은 월 6,900원(부가세 포함)이에요.</p>}
+      {checkout && !view.sandbox && (
         <p className="settings-note">
           프로는 월 6,900원(부가세 포함)이며 매달 자동 갱신돼요. 첫 결제 후 7일 안에는 전액 환불받을 수 있어요.
           이후 구독을 취소하면 남은 기간까지 쓸 수 있어요.

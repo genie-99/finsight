@@ -106,6 +106,7 @@ const subscriptionSchema = z.object({
   id: z.uuid(), customer: z.object({ external_id: z.string() }), product_id: z.string(),
   status: z.enum(["active", "trialing", "past_due", "paused", "trial_ended", "incomplete", "incomplete_expired", "canceled", "unpaid"]),
   ended_at: timestamp.nullable(), ends_at: timestamp.nullable(), current_period_end: timestamp,
+  cancel_at_period_end: z.boolean().optional(),
 });
 type Subscription = z.infer<typeof subscriptionSchema>;
 const subscriptionsPage = z.object({
@@ -133,17 +134,22 @@ function hasOpenSubscription(sub: Subscription) {
   return !sub.ended_at && !["canceled", "unpaid", "incomplete_expired"].includes(sub.status);
 }
 
-function planOf(items: Subscription[]): Plan {
+function planDetails(items: Subscription[]): { plan: Plan; endsAt: string | null } {
   const now = Date.now();
-  const active = items.some(sub =>
+  const active = items.filter(sub =>
     sub.status === "active" && !sub.ended_at && Date.parse(sub.current_period_end) > now &&
     (!sub.ends_at || Date.parse(sub.ends_at) > now),
   );
-  return active ? "pro" : "free";
+  // 여러 구독이 겹치면 한 구독의 해지일을 회원 전체의 종료일로 표시하지 않는다.
+  const scheduled = active.length === 1 && active[0].cancel_at_period_end ? active[0] : null;
+  return {
+    plan: active.length ? "pro" : "free",
+    endsAt: scheduled ? scheduled.ends_at ?? scheduled.current_period_end : null,
+  };
 }
 
 export type BillingView =
-  | { status: "verified"; plan: Plan; canCheckout: boolean; canManage: boolean; sandbox: boolean }
+  | { status: "verified"; plan: Plan; endsAt: string | null; canCheckout: boolean; canManage: boolean; sandbox: boolean }
   | { status: "unconfigured" | "unavailable"; plan: "free" };
 
 export async function getBillingForRead(): Promise<BillingView | null> {
@@ -156,7 +162,7 @@ export async function readMemberBilling(member: MemberSession): Promise<BillingV
     const config = configuration();
     const items = await subscriptions(config, member.userId);
     return {
-      status: "verified", plan: planOf(items), sandbox: config.sandbox,
+      status: "verified", ...planDetails(items), sandbox: config.sandbox,
       canCheckout: !items.some(hasOpenSubscription), canManage: items.length > 0,
     };
   } catch (error) {
@@ -205,7 +211,7 @@ export async function requirePlanForWrite(origin?: string): Promise<Plan> {
   if (access.status !== "ready") throw new BillingError(access.status);
   if (await allowsTestPlan(origin)) return "free";
   const config = configuration();
-  return planOf(await subscriptions(config, access.userId));
+  return planDetails(await subscriptions(config, access.userId)).plan;
 }
 
 async function hostedSession(config: Config, path: string, body: object, field: "url" | "customer_portal_url") {

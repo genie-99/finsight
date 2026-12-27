@@ -61,6 +61,22 @@ it.each([
   expect(new Headers(options?.headers).get("authorization")).toBe("Bearer fixture-token");
 });
 
+it("기간 말 해지 회원은 종료 시각까지 프로이며 결제를 다시 시작할 수 없다", async () => {
+  const scheduled = { ...subscription, cancel_at_period_end: true, ends_at: subscription.current_period_end };
+  http.mockImplementation(async () => page([scheduled]));
+  expect(await getBillingForRead()).toMatchObject({
+    plan: "pro", canCheckout: false, canManage: true, endsAt: "2099-01-01T00:00:00Z",
+  });
+  await expect(createCheckoutSession(app)).rejects.toMatchObject({ reason: "existing_subscription" });
+});
+
+it("갱신 중인 구독이 있으면 다른 구독의 종료일을 회원의 종료일로 표시하지 않는다", async () => {
+  const scheduled = { ...subscription, id: "00000000-0000-4000-8000-000000000004",
+    cancel_at_period_end: true, ends_at: subscription.current_period_end };
+  http.mockImplementation(async () => page([scheduled, subscription]));
+  expect(await getBillingForRead()).toMatchObject({ plan: "pro", endsAt: null });
+});
+
 it("여러 페이지를 확인하고 조회 전체에 5초 제한을 둔다", async () => {
   const timeout = vi.spyOn(AbortSignal, "timeout");
   http.mockResolvedValueOnce(page([{ ...subscription, status: "canceled" }], 2))
