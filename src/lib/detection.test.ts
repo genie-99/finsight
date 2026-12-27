@@ -78,3 +78,16 @@ describe("구독 누수", () => {
     expect(detectFindings([videoA, change, charge("2026-12-17", "가상가게", 0)])).toEqual([]);
   });
 });
+
+it("이름을 가린 이체와 현금 인출은 탐지와 중앙값 비교에서 뺀다", () => {
+  const transfer = charge("2026-11-01", "계좌이체", 500_000, { category: "기타", subscriptionKind: "영상" });
+  const cash = { ...transfer, merchant: "현금 인출" };
+  const small = Array.from({ length: 6 }, (_, i) => charge("2026-11-0" + (i + 2), "예시가게" + i, 5_000, { category: "기타" }));
+  expect(detectFindings([transfer, transfer, cash, cash, ...small])).toEqual([]);
+  const large = charge("2026-11-09", "예시공방", 60_000, { category: "기타" });
+  expect(detectFindings([...Array(10).fill(transfer), ...small, large])).toEqual([
+    expect.objectContaining({ reason: "unusually_large", merchant: "예시공방", medianKrw: 5_000 }),
+  ]);
+  const shop = { ...transfer, merchant: "예시가구", subscriptionKind: null };
+  expect(detectFindings([shop, shop])).toEqual([expect.objectContaining({ reason: "duplicate_charge" })]);
+});

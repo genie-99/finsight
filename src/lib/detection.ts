@@ -1,5 +1,6 @@
 import type { Finding } from "@/types/dashboard";
 import type { ClassifiedTransaction, SubscriptionKind } from "@/types/transaction";
+import { isOpaqueAccountLabel } from "./statement/account";
 
 type Row = ClassifiedTransaction;
 
@@ -109,7 +110,8 @@ function subscriptionFindings(charges: readonly Row[], latestDate: string): Find
 }
 
 export function detectFindings(rows: readonly Row[]): Finding[] {
-  const charges = settledCharges(rows);
+  // 가린 이름은 서로 다른 거래처를 뜻할 수 있어 비교할 수 없다.
+  const charges = settledCharges(rows.filter(row => !isOpaqueAccountLabel(row.merchant)));
   const latestDate = rows.reduce((latest, row) => row.occurredOn > latest ? row.occurredOn : latest, "");
   const findings = [
     ...duplicateCharges(charges),

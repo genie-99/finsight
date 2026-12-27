@@ -29,7 +29,10 @@
     {
       "step": 3,
       "name": "transfer-detection",
-      "status": "pending"
+      "status": "completed",
+      "summary": "detectFindings와 classifyMerchants에서 isOpaqueAccountLabel(계좌이체·현금 인출)을 뺀다. 지출 합계와 기타 카테고리에는 남는다. 보낼 가맹점이 없으면 Claude를 부르지 않는다.",
+      "started_at": "2026-12-27T20:06:37+0900",
+      "completed_at": "2026-12-27T20:06:37+0900"
     },
     {
       "step": 4,

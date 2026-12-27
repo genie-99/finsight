@@ -6,6 +6,7 @@ import { detectFindings } from "@/lib/detection";
 import { formatKrw } from "@/lib/format";
 import { classifyLocally } from "@/lib/local-classification";
 import { maskSensitiveNumbers, sanitizeTransaction } from "@/lib/masking";
+import { isOpaqueAccountLabel } from "@/lib/statement/account";
 import { summarizeMonth } from "@/lib/stats";
 import type { Insight, Plan } from "@/types/dashboard";
 import { CATEGORIES, SUBSCRIPTION_KINDS, type ClassifiedTransaction, type Transaction } from "@/types/transaction";
@@ -89,9 +90,11 @@ export async function classifyMerchants(plan: Plan, transactions: readonly Trans
   const source = maskSensitiveNumbers(alias);
   const rows = transactions.map(sanitizeTransaction);
   const distinct = new Map(rows.map(row => [row.merchant, row]));
-  const merchants = [...distinct.values()].slice(0, 500);
+  const merchants = [...distinct.values()].filter(row => !isOpaqueAccountLabel(row.merchant)).slice(0, 500);
   let labels: Map<string, Label>;
-  if (method === "claude") {
+  if (!merchants.length) {
+    labels = new Map();
+  } else if (method === "claude") {
     labels = await merchantLabels(plan, merchants.map(row => row.merchant));
   } else {
     labels = new Map(classifyLocally(merchants, source).map(({ merchant, category, subscriptionKind }) =>

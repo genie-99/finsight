@@ -122,3 +122,23 @@ it("모델이 지어낸 금액은 요약과 팁에서 버리고 거래가 없는
   await expect(generateInsight("2026-10", [stored])).rejects.toMatchObject({ status: 400 });
   expect(http).toHaveBeenCalledTimes(1);
 });
+
+it("가린 이체와 현금 인출은 Claude에 보내지 않고 순서와 금액을 유지한다", async () => {
+  http.mockResolvedValue(reply({ labels: [{ index: 0, ...food }] }));
+  const rows = [
+    { ...row, merchant: "계좌이체", amountKrw: 500 }, { ...row, merchant: "가상식당", amountKrw: 700 },
+    { ...row, merchant: "현금 인출", amountKrw: 900 },
+  ];
+  const result = await classifyMerchants("free", rows, "계좌 · 생활비");
+  expect(sent().data).toEqual(["가상식당"]);
+  expect(result.rows.map(r => [r.amountKrw, r.category, r.subscriptionKind])).toEqual([
+    [500, "기타", null], [700, "식비", null], [900, "기타", null],
+  ]);
+});
+
+it("이체만 있으면 Claude를 부르지 않고 분류를 마친다", async () => {
+  const result = await classifyMerchants("pro", [{ ...row, merchant: "계좌이체" }], "계좌 · 생활비");
+  expect(http).not.toHaveBeenCalled();
+  expect(result.method).toBe("claude");
+  expect(result.rows).toMatchObject([{ category: "기타", subscriptionKind: null }]);
+});
