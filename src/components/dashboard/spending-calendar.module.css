@@ -74,8 +74,11 @@
   top: 2px;
   right: -4px;
 }
-.refund {
+.paid {
   color: var(--blue);
+}
+.refund {
+  color: #d70015;
 }
 .short {
   display: none;

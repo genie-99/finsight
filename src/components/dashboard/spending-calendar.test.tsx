@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import type { CalendarEntry, Finding } from "@/types/dashboard";
 import { DayDetails, SpendingCalendar } from "./spending-calendar";
+import styles from "./spending-calendar.module.css";
 
 const entries: CalendarEntry[] = [
   { occurredOn: "2026-11-03", merchant: "가상영상", category: "문화·여가", source: "생활카드", amountKrw: 17_000 },
@@ -33,4 +35,17 @@ it("그날의 가맹점과 금액, 확인할 이유를 보여준다", () => {
   for (const text of ["11월 3일", "가상영상", "문화·여가 · 생활카드", "−17,000원", "가상서점", "국민은행 통장", "+5,000원", "구독 요금 인상", "13,500원"])
     expect(html).toContain(text);
   expect(renderToStaticMarkup(<DayDetails date="2026-11-03" entries={entries.slice(0, 1)} findings={[]} />)).not.toContain("생활카드");
+});
+
+it("나간 돈과 돌려받은 돈의 색을 달력과 거래 목록에서 똑같이 구분한다", () => {
+  const css = readFileSync(new URL("./spending-calendar.module.css", import.meta.url), "utf8");
+  expect(css).toMatch(/\.paid \{\s*color: var\(--blue\);/);
+  expect(css).toMatch(/\.refund \{\s*color: #d70015;/);
+  for (const html of [
+    renderToStaticMarkup(<SpendingCalendar month="2026-11" entries={entries} findings={[]} />),
+    renderToStaticMarkup(<DayDetails date="2026-11-03" entries={entries.slice(0, 2)} findings={[]} />),
+  ]) {
+    expect(html).toMatch(new RegExp(`class="${styles.paid}">(<span[^>]*>)?−17,000`));
+    expect(html).toMatch(new RegExp(`class="${styles.refund}">(<span[^>]*>)?\\+5,000`));
+  }
 });

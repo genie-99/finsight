@@ -52,7 +52,7 @@ export function DayDetails({ date, entries, findings, showSource = false }: {
               <strong>{merchant}</strong>
               <small>{category}{showSource && ` · ${sourceLabel(source)}`}</small>
             </span>
-            <span className={amountKrw < 0 ? styles.refund : undefined}>{signed(amountKrw)}</span>
+            <span className={amountKrw < 0 ? styles.refund : styles.paid}>{signed(amountKrw)}</span>
           </li>
         ))}
       </ul>
@@ -96,7 +96,7 @@ export function SpendingCalendar({ month, entries, findings }: {
                     <button type="button" aria-label={dayLabel(cell, found)} aria-pressed={selected === cell.date}
                       onClick={() => setSelected(selected === cell.date ? null : cell.date)}>
                       <span className={styles.day}>{cell.day}{found > 0 && <i className={styles.dot} />}</span>
-                      {cell.paidKrw > 0 && <Amount value={cell.paidKrw} />}
+                      {cell.paidKrw > 0 && <Amount value={cell.paidKrw} className={styles.paid} />}
                       {cell.refundedKrw < 0 && <Amount value={cell.refundedKrw} className={styles.refund} />}
                     </button>
                   </td>
