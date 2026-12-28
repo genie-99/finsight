@@ -64,3 +64,6 @@
   font-size: 14px;
   text-align: center;
 }
+.calendarSection {
+  max-width: 760px;
+}

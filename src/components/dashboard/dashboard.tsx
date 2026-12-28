@@ -4,10 +4,12 @@ import { Card } from "@/components/ui/card";
 import { LockIcon } from "@/components/ui/icons";
 import { Section } from "@/components/ui/section";
 import { SplitTitle } from "@/components/ui/split-title";
-import { findingText } from "@/lib/finding-text";
+import { isAccountSource } from "@/lib/calendar";
+import { findingLabels, findingText } from "@/lib/finding-text";
 import { formatDate, formatKrw, formatMonth, formatMonthDay, formatYearMonth } from "@/lib/format";
-import type { DashboardView, Finding, Plan, Quota } from "@/types/dashboard";
+import type { DashboardView, Plan, Quota } from "@/types/dashboard";
 import { InsightButton } from "./insight-button";
+import { SpendingCalendar } from "./spending-calendar";
 import { CategoryBars, TrendBars } from "./spending-charts";
 import styles from "./dashboard.module.css";
 
@@ -55,17 +57,30 @@ function MonthPicker({ view, basePath, query, upgradeHref }: DashboardProps) {
   );
 }
 
-const reasonLabels: Record<Finding["reason"], string> = {
-  duplicate_kind: "겹치는 구독",
-  price_increase: "구독 요금 인상",
-  duplicate_charge: "같은 금액 결제",
-  unusually_large: "평소보다 큰 결제",
-};
+function visibleFindings({ plan, detection }: DashboardView) {
+  if (plan === "pro") return detection.findings;
+  return detection.revealed ? [detection.revealed] : [];
+}
+
+function Calendar({ view, member }: { view: DashboardView; member: boolean }) {
+  const accounts = view.calendar.filter(({ source }) => isAccountSource(source)).length;
+  const hint = !member || !view.calendar.length ? "" : !accounts
+    ? "월세와 이체까지 보려면 통장 파일도 올려 보세요."
+    : accounts === view.calendar.length ? "신용카드로 어디에 썼는지 보려면 카드 파일도 올려 보세요." : "";
+  return (
+    <Section id="calendar">
+      <div className={`reading ${styles.calendarSection}`}>
+        <SplitTitle lead="날짜별 지출." rest="날짜를 누르면 그날의 거래가 보여요." />
+        <SpendingCalendar key={view.month} month={view.month} entries={view.calendar} findings={visibleFindings(view)} />
+        {hint && <p className="caption">{hint}</p>}
+      </div>
+    </Section>
+  );
+}
 
 function Findings({ view, upgradeLink }: SectionProps) {
   const { count } = view.detection;
-  const visible =
-    view.plan === "pro" ? view.detection.findings : view.detection.revealed ? [view.detection.revealed] : [];
+  const visible = visibleFindings(view);
   const hiddenCount = count - visible.length;
   return (
     <Section tone="dark" id="findings">
@@ -79,7 +94,7 @@ function Findings({ view, upgradeLink }: SectionProps) {
             {visible.map((finding) => (
               <li key={finding.id}>
                 <p className="caption">
-                  {reasonLabels[finding.reason]} · {formatMonthDay(finding.occurredOn)}
+                  {findingLabels[finding.reason]} · {formatMonthDay(finding.occurredOn)}
                 </p>
                 <div className="row-between">
                   <h3>
@@ -180,6 +195,7 @@ export function Dashboard(props: DashboardProps) {
         </div>
       </Section>
       <Findings view={view} upgradeLink={upgradeLink} />
+      <Calendar view={view} member={props.basePath === "/dashboard"} />
       <Section tone="gray">
         <div className="tiles">
           <Card>

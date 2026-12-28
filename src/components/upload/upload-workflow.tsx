@@ -24,6 +24,7 @@ import {
   ACCOUNT_SOURCE_PREFIX, confirmStatement, readStatement, MAX_FILE_BYTES, type CancellationMode, type StatementFile,
   type StatementMapping, type StatementPeriod, type StatementPreview,
 } from "@/lib/statement";
+import { issuerIn } from "@/lib/statement/account";
 import { LIMIT_MESSAGE, PdfPasswordError } from "@/lib/statement/read";
 import { exampleRows, summarizeSamplePeriod } from "./sample-statement";
 import styles from "./upload.module.css";
@@ -429,6 +430,25 @@ export function periodTotals(transactions: StatementPreview["transactions"], { f
   return totals;
 }
 
+/** 통장에서 돈이 나갔지만 아직 명세서를 올리지 않은 카드사 */
+export function missingCards(preview: StatementPreview, { from, to }: StatementPeriod, aliases: readonly string[]) {
+  const uploaded = new Set(aliases.filter(name => !name.startsWith(ACCOUNT_SOURCE_PREFIX)).map(issuerIn));
+  const totals = new Map<string, number>();
+  for (const { issuer, transaction: { occurredOn, amountKrw } } of preview.account?.entries ?? []) {
+    if (!issuer || uploaded.has(issuer) || occurredOn < from || occurredOn > to) continue;
+    totals.set(issuer, (totals.get(issuer) ?? 0) + amountKrw);
+  }
+  return [...totals].map(([issuer, amountKrw]) => ({ issuer, amountKrw }));
+}
+
+function MissingCards({ cards }: { cards: ReturnType<typeof missingCards> }) {
+  if (!cards.length) return null;
+  return <section className={styles.notice} aria-label="아직 올리지 않은 카드">
+    {cards.map(({ issuer, amountKrw }) => <strong key={issuer}>통장에서 {issuer}로 {formatKrw(amountKrw)}이 나갔어요.</strong>)}
+    <p>카드 명세서도 올리면 어디에 썼는지 볼 수 있어요. 그때 카드값이 두 번 더해지지 않도록, 분석할 거래에 남은 카드 대금은 빼 주세요.</p>
+  </section>;
+}
+
 const exclusionReason = { card_bill: "카드 대금", own_transfer: "본인 계좌 이체" };
 const ENTRY_PAGE = 50;
 
@@ -437,13 +457,14 @@ function EntryList({ entries, action, onToggle }: {
 }) {
   const [limit, setLimit] = useState(ENTRY_PAGE);
   return <>
-    <ul className={styles.entries}>{entries.slice(0, limit).map(({ row, transaction, excluded }) => {
+    <ul className={styles.entries}>{entries.slice(0, limit).map(({ row, transaction, excluded, issuer }) => {
       const { occurredOn, merchant, amountKrw } = transaction;
       const reason = action === "다시 넣기" ? (excluded ? exclusionReason[excluded] : "직접 뺐어요") : "";
+      const note = [reason !== merchant && reason, issuer && `${issuer}로 나간 돈`].filter(Boolean).join(" · ");
       return <li key={row}>
         <span>
           <strong>{merchant}</strong>
-          <small>{formatDate(occurredOn)}{reason && reason !== merchant && ` · ${reason}`}</small>
+          <small>{formatDate(occurredOn)}{note && ` · ${note}`}</small>
         </span>
         <span>{formatKrw(amountKrw)}</span>
         <button type="button" onClick={() => onToggle(row)}
@@ -575,6 +596,7 @@ export function StatementReview({ file, aliases, remaining, onReset }: ReviewPro
             <p className={styles.hint}>같은 {isAccount ? "계좌" : "카드"} 별칭의 이 기간 내역을 교체해요. 별칭에는 이름을 넣지 마세요.</p>
             {preview.account && validPeriod && <AccountEntries account={preview.account} excluded={excluded} period={period}
               onToggle={row => { setExcluded(current => toggleRow(current, row)); clearEditableFailure(); }} />}
+            {preview.account && validPeriod && <MissingCards cards={missingCards(preview, period, aliases)} />}
             <div aria-live="polite">
               {totals && <StatementTotals totals={totals} />}
               {!preview.needsCancellationMode && ((!isAccount && !preview.transactions.length) || totals?.count === 0)
@@ -629,6 +651,11 @@ export function MemberUpload({ aliases, remaining, notice }: ReviewProps & { not
           <FileIcon width="32" height="32" />
           <h2 className="card-title">카드·계좌 명세서 파일</h2>
           <p className="caption">CSV, XLS, XLSX, PDF · 최대 10MB, 5,000건</p>
+          <p>신용카드를 주로 쓰면 카드 파일, 체크카드를 주로 쓰면 통장 파일을 올려 주세요. 둘 다 쓰면 하나씩 올릴 수 있어요.</p>
+          <p className="caption">
+            어떤 카드와 계좌가 있는지 모르겠다면{" "}
+            <a href="https://www.payinfo.or.kr" target="_blank" rel="noreferrer">어카운트인포</a>에서 확인해 보세요.
+          </p>
           <p>파일은 브라우저에서 읽어요. 열과 기간을 확인하고 분석을 시작하면 가린 거래만 보내요.</p>
           <p className="caption">PDF는 글자를 선택할 수 있는 카드사·은행 명세서를 지원해요.</p>
           <input type="file" hidden ref={picker} accept=".csv,.xls,.xlsx,.pdf" aria-label="카드·계좌 명세서 파일"

@@ -106,9 +106,9 @@ export function Landing({ open }: { open: boolean }) {
               <h3>무료</h3>
               <p className="price">0원</p>
               <ul className="feature-list">
-                <li>명세서 업로드 월 1회</li>
+                <li>카드·계좌 명세서 업로드 월 2회</li>
                 <li>Sonnet 5.5 가맹점 분류와 카테고리별 지출</li>
-                <li>최근 2개월 추이</li>
+                <li>최근 2개월 추이와 날짜별 달력</li>
                 <li>확인할 결제 건수와 상세 1건</li>
               </ul>
               <Start open={open} label="무료로 시작하기" />
@@ -117,7 +117,7 @@ export function Landing({ open }: { open: boolean }) {
               <h3>프로</h3>
               <p className="price">월 6,900원</p>
               <ul className="feature-list">
-                <li>명세서 업로드 월 5회</li>
+                <li>카드·계좌 명세서 업로드 월 5회</li>
                 <li>Opus 5.5 가맹점 분류와 카테고리별 지출</li>
                 <li>전체 기간 추이와 모든 탐지 상세</li>
                 <li>월별 AI 요약과 절약 인사이트 월 5회</li>

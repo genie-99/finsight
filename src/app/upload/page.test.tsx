@@ -51,8 +51,8 @@ it("공개된 미리보기에서 예시 명세서를 고를 수 있다", async (
 
 it.each([
   ["pro", "/dashboard?plan=pro", 4],
-  [["pro", "pro"], "/dashboard", 1],
-  ["unknown", "/dashboard", 1],
+  [["pro", "pro"], "/dashboard", 2],
+  ["unknown", "/dashboard", 2],
 ] as const)("업로드 화면이 %s 요금제의 메뉴와 남은 횟수를 표시한다", async (plan, dashboard, count) => {
   vi.stubEnv("SERVICE_OPEN", "true");
   const query = { plan: typeof plan === "string" ? plan : [...plan] };
@@ -63,7 +63,7 @@ it.each([
 });
 
 it("무료 회원이 주소로 프로를 골라도 남은 횟수가 없으면 파일을 받지 않고 초기화 날짜를 알린다", async () => {
-  member("free", 1);
+  member("free", 2);
   vi.setSystemTime(new Date("2026-12-31T15:00:00Z"));
   const html = renderToStaticMarkup(await Upload({ searchParams: Promise.resolve({ plan: "pro" }) }));
   expect(html).toContain("2027년 2월 1일");

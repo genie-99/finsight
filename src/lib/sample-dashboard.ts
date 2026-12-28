@@ -1,4 +1,6 @@
+import { UPLOAD_LIMITS } from "./plans";
 import type {
+  CalendarEntry,
   DashboardView,
   Finding,
   FreeDashboardView,
@@ -138,6 +140,65 @@ const findings: Finding[] = [
   },
 ];
 
+const CARD = "생활카드";
+const ACCOUNT = "계좌 · 생활비 통장";
+// 카테고리별 가맹점과 한 건의 어림 금액. 날짜와 금액은 월별 합계에 맞춰 나눈다.
+const shops: Partial<Record<Category, { source: string; ticketKrw: number; merchants: string[] }>> = {
+  "식비": { source: CARD, ticketKrw: 12_000, merchants: ["하루식당", "골목분식", "든든도시락"] },
+  "카페·간식": { source: CARD, ticketKrw: 5_500, merchants: ["모퉁이카페", "아침빵집"] },
+  "쇼핑": { source: CARD, ticketKrw: 38_000, merchants: ["온유상점", "나무옷장"] },
+  "여행": { source: CARD, ticketKrw: 45_000, merchants: ["바다여행사", "숲속민박"] },
+  "문화·여가": { source: CARD, ticketKrw: 14_000, merchants: ["동네영화관", "하루전시관"] },
+  "생활·마트": { source: ACCOUNT, ticketKrw: 16_000, merchants: ["우리동네마트", "초록생협"] },
+  "교통": { source: ACCOUNT, ticketKrw: 4_000, merchants: ["예시교통", "예시택시"] },
+  "의료·건강": { source: ACCOUNT, ticketKrw: 9_000, merchants: ["맑은의원"] },
+};
+
+function fixedEntries(month: string, refundedKrw: number): CalendarEntry[] {
+  const entry = (day: string, merchant: string, category: Category, amountKrw: number, source = CARD): CalendarEntry =>
+    ({ occurredOn: `${month}-${day}`, merchant, category, source, amountKrw });
+  const rows = [
+    entry("05", "넷플릭스", "문화·여가", 17_000),
+    entry("09", "티빙", "문화·여가", 13_900),
+    entry("21", "Adobe", "문화·여가", month === "2026-11" ? 37_400 : 18_700),
+    entry("18", "온유상점", "쇼핑", refundedKrw),
+  ];
+  if (month === "2026-08") rows.push(...Array.from({ length: 2 }, () => entry("16", "하루서점", "문화·여가", 24_000)));
+  if (month === "2026-10") rows.push(entry("14", "호텔스닷컴", "여행", 412_000));
+  if (month === "2026-11") {
+    rows.push(...Array.from({ length: 2 }, () => entry("27", "하늘약국", "의료·건강", 18_500, ACCOUNT)));
+  }
+  return rows;
+}
+
+function sampleCalendar({ month, refundedKrw, count, categories }: SampleStatement): CalendarEntry[] {
+  const rows = fixedEntries(month, refundedKrw);
+  const lastDay = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate();
+  const groups = categories.map(([category, totalKrw]) => {
+    const shop = shops[category]!;
+    const restKrw = totalKrw - rows.reduce((sum, row) => sum + (row.category === category ? row.amountKrw : 0), 0);
+    return { category, shop, restKrw, weight: restKrw / shop.ticketKrw, size: 1 };
+  });
+  // 건수를 어림 금액에 맞춰 하나씩 나눠 준다.
+  for (let left = count - rows.length - groups.length; left > 0; left--) {
+    groups.reduce((most, group) => (group.weight / group.size > most.weight / most.size ? group : most)).size++;
+  }
+  let placed = 0;
+  for (const { category, shop, restKrw, size } of groups) {
+    let left = restKrw;
+    for (let index = 0; index < size; index++, placed++) {
+      const average = left / (size - index);
+      const share = index === size - 1 ? left : Math.round((average * (0.7 + ((placed * 3) % 7) / 10)) / 100) * 100;
+      left -= share;
+      rows.push({
+        occurredOn: `${month}-${String(1 + (placed * 11) % lastDay).padStart(2, "0")}`,
+        merchant: shop.merchants[index % shop.merchants.length], category, source: shop.source, amountKrw: share,
+      });
+    }
+  }
+  return rows.sort((a, b) => a.occurredOn.localeCompare(b.occurredOn));
+}
+
 const insight: Insight = {
   month: "2026-11",
   createdOn: "2026-12-01",
@@ -188,6 +249,7 @@ export function sampleDashboard(plan: Plan, month?: string): DashboardView {
       share: totalKrw / selected.totalKrw,
     })),
     trend: visible.map(({ month, totalKrw }) => ({ month, totalKrw })),
+    calendar: sampleCalendar(selected),
     resetsOn: "2027-01-01",
   };
   if (plan === "free") {
@@ -197,7 +259,7 @@ export function sampleDashboard(plan: Plan, month?: string): DashboardView {
       plan,
       lockedMonths: SAMPLE_MONTHS.slice(0, -2),
       detection: { count: recent.length, revealed: recent[0] ?? null, findings: null },
-      uploadQuota: { used: 0, limit: 1 },
+      uploadQuota: { used: 0, limit: UPLOAD_LIMITS.free },
       insightQuota: null,
       insight: null,
     };
@@ -206,7 +268,7 @@ export function sampleDashboard(plan: Plan, month?: string): DashboardView {
     ...base,
     plan,
     detection: { count: findings.length, findings },
-    uploadQuota: { used: 1, limit: 5 },
+    uploadQuota: { used: 1, limit: UPLOAD_LIMITS.pro },
     insightQuota: { used: 1, limit: 5 },
     insight: selected.month === insight.month ? insight : null,
   };

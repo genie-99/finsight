@@ -1,0 +1,136 @@
+.calendar {
+  margin-top: 32px;
+}
+.sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+.calendar table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.calendar th {
+  padding-block: 8px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+}
+.calendar td {
+  height: 84px;
+  padding: 0;
+  vertical-align: top;
+  text-align: center;
+}
+.calendar td button,
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  min-height: 80px;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.calendar td button {
+  cursor: pointer;
+}
+.calendar td button:hover {
+  background: var(--soft);
+}
+.empty {
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 32px;
+}
+.day {
+  position: relative;
+  width: 32px;
+  border-radius: 50%;
+  font-size: 17px;
+  line-height: 32px;
+}
+.calendar button[aria-pressed="true"] .day {
+  background: var(--blue);
+  color: white;
+}
+.dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.day .dot {
+  position: absolute;
+  top: 2px;
+  right: -4px;
+}
+.paid {
+  color: var(--blue);
+}
+.refund {
+  color: #d70015;
+}
+.short {
+  display: none;
+}
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.details h3 {
+  margin-top: 24px;
+}
+.finding {
+  margin-top: 12px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--soft);
+  font-size: 14px;
+}
+.entries {
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+}
+.entries li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.entries strong,
+.entries small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.entries small {
+  color: var(--muted);
+  font-size: 14px;
+}
+@media (max-width: 700px) {
+  .calendar td button {
+    font-size: 11px;
+    letter-spacing: -0.02em;
+  }
+  .full {
+    display: none;
+  }
+  .short {
+    display: inline;
+  }
+}

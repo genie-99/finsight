@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { initialUploadState, uploadReducer, type ExampleFile } from "@/lib/upload-flow";
 import {
-  analyzeStatement, defaultExcluded, MemberUpload, periodTotals, readMemberFile, selectedTransactions,
+  analyzeStatement, defaultExcluded, MemberUpload, missingCards, periodTotals, readMemberFile, selectedTransactions,
   StatementReview, toggleRow, UploadStep, UploadWorkflow,
 } from "./upload-workflow";
 
@@ -246,4 +246,27 @@ it("거래가 많으면 나누어 보여준다", async () => {
   const html = renderReview(await readMemberFile(csv("거래일자,거래구분,내용,출금액,입금액", ...Array(120).fill("2026-11-03,체크카드,가상서점,100,"))));
   expect(html.match(/빼기<\/button>/g)).toHaveLength(50);
   expect(html).toContain("70건 더 보기");
+});
+
+it("통장에서 카드값이 나갔지만 올리지 않은 카드를 알리고, 카드사 이름은 요청에 넣지 않는다", async () => {
+  const file = await readMemberFile(csv("거래일자,거래구분,내용,출금액,입금액",
+    "2026-11-01,체크카드,가상서점,100,", "2026-11-03,자동이체,신한카드 결제대금,430000,", "2026-11-04,자동이체,삼성카드,20000,",
+    "2026-12-04,자동이체,현대카드 결제대금,70000,"));
+  const preview = file.preview(file.mapping);
+  expect(missingCards(preview, period, [])).toEqual([{ issuer: "신한카드", amountKrw: 430_000 }, { issuer: "삼성카드", amountKrw: 20_000 }]);
+  expect(missingCards(preview, period, ["내 신한카드", "계좌 · 삼성 통장"])).toEqual([{ issuer: "삼성카드", amountKrw: 20_000 }]);
+  const html = renderReview(file);
+  expect(html).toContain("신한카드로 430,000원");
+  expect(html).toContain("삼성카드로 나간 돈");
+  const send = vi.fn().mockResolvedValue(Response.json({ classificationMethod: "local" }));
+  vi.stubGlobal("fetch", send);
+  vi.stubGlobal("window", { location: { replace: vi.fn() } });
+  await analyzeStatement(preview, "월급 통장", period, defaultExcluded(preview));
+  expect(send.mock.calls[0][1].body).not.toMatch(/신한|삼성|issuer/);
+});
+
+it("어떤 파일을 올릴지와 내 카드를 찾는 방법을 안내한다", () => {
+  const html = renderToStaticMarkup(<MemberUpload aliases={[]} remaining={2} notice="" />);
+  expect(html).toContain("신용카드를 주로 쓰면");
+  expect(html).toMatch(/<a href="https:\/\/www\.payinfo\.or\.kr"[^>]*rel="noreferrer"/);
 });

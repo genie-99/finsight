@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ACCOUNT_SOURCE_PREFIX, CARD_BILL_LABEL, CASH_LABEL, TRANSFER_LABEL,
-  describeRefund, describeWithdrawal, isOpaqueAccountLabel, type AccountText,
+  cardIssuer, describeRefund, describeWithdrawal, isOpaqueAccountLabel, type AccountText,
 } from "./account";
 
 function entry(type: string, description = "", counterpart = ""): AccountText {
@@ -166,4 +166,18 @@ it("이체와 현금 인출은 AI 분류·탐지에서 빼고 이름 일부가 �
     .toEqual([true, true, false, false]);
   expect(CARD_BILL_LABEL).toBe("카드 대금");
   expect(ACCOUNT_SOURCE_PREFIX + "생활비").toBe("계좌 · 생활비");
+});
+
+it.each([
+  ["자동이체", "신한카드 결제대금", "", "신한카드"],
+  ["자동이체", "납부", "ＫＢ국민 카드", "KB국민카드"],
+  ["자동이체", "신한카드", "", "신한카드"],
+  ["CMS", "비씨카드(주)", "", "BC카드"],
+  ["카드대금", "", "가상주", null],
+  ["체크카드", "신한카드", "", null],
+  ["체크카드 결제", "신한카드 가상상점", "", null],
+  ["이체", "가상인", "신한카드 가상인", null],
+  ["체크카드", "가상서점", "", null],
+])("카드사로 나간 돈이면 카드사 이름만 알려준다 (%s, %s, %s)", (type, description, counterpart, issuer) => {
+  expect(cardIssuer(entry(type, description, counterpart))).toBe(issuer);
 });
