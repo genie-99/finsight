@@ -28,6 +28,29 @@ describe("지어낸 월별 명세서", () => {
     const travel = sampleDashboard("pro", "2026-10").categories.find((row) => row.category === "여행");
     expect(travel?.totalKrw).toBeGreaterThanOrEqual(412_000);
   });
+  it("달력의 거래가 순지출, 건수, 카테고리, 탐지와 일치한다", () => {
+    for (const month of months) {
+      const view = sampleDashboard("pro", month);
+      const { calendar, net } = view;
+      const sum = (rows: typeof calendar) => rows.reduce((total, row) => total + row.amountKrw, 0);
+      expect(calendar).toHaveLength(net.count);
+      expect(sum(calendar)).toBe(net.totalKrw);
+      expect(sum(calendar.filter((row) => row.amountKrw < 0))).toBe(net.refundedKrw);
+      for (const { category, totalKrw } of view.categories) {
+        expect(sum(calendar.filter((row) => row.category === category))).toBe(totalKrw);
+      }
+      expect(calendar.every((row) => row.occurredOn.startsWith(month) && row.amountKrw !== 0)).toBe(true);
+      expect(new Set(calendar.map((row) => row.source)).size).toBe(2);
+      for (const finding of view.detection.findings.filter((row) => row.occurredOn.startsWith(month))) {
+        const names = finding.reason === "duplicate_kind" ? finding.merchants : [finding.merchant];
+        const matched = calendar.filter((row) => names.includes(row.merchant));
+        const count = finding.reason === "duplicate_charge" ? finding.count : 1;
+        expect(sum(matched)).toBe(finding.amountKrw * count);
+        expect(matched.some((row) => row.occurredOn === finding.occurredOn)).toBe(true);
+      }
+    }
+    expect(sampleDashboard("pro")).toEqual(sampleDashboard("pro"));
+  });
   it("두 달만 공개하고 선택한 달에 관계없이 최근 두 달의 최대 금액 탐지 하나를 보낸다", () => {
     for (const month of months.slice(-2)) {
       const view = sampleDashboard("free", month);
@@ -42,15 +65,12 @@ describe("지어낸 월별 명세서", () => {
       expect(view.insight).toBeNull();
       expect(view.insightQuota).toBeNull();
       for (const secret of [
-        "Adobe",
-        "넷플릭스",
-        "티빙",
-        "하루서점",
-        "하늘약국",
         ...totals.slice(0, 3).map(String),
       ]) {
         expect(JSON.stringify(view)).not.toContain(secret);
       }
+      expect(JSON.stringify(view.detection)).not.toMatch(/Adobe|넷플릭스|티빙|하루서점|하늘약국/);
+      expect(view.calendar.every((row) => row.occurredOn.startsWith(month))).toBe(true);
     }
     expect(sampleDashboard("free", "2026-10").comparison).toBeNull();
   });

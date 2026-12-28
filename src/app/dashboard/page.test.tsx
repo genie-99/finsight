@@ -124,7 +124,7 @@ it.each(["무료", "만료", "조회 실패"])("%s는 쿼리와 무관하게 본
   expect(result).toContain("거래 1002건");
   expect(result).toContain("확인할 결제 2건");
   expect(result).toContain("공개할 가상 서점");
-  expect(result).toContain("이번 달 0회 남음");
+  expect(result).toContain("이번 달 1회 남음");
   expect(result).toContain("2027년 2월 1일");
   expect(result).not.toMatch(/숨길 가상 식당|77,777원|가상 월별 요약|plan=pro/);
   expect(result.includes("구독 상태를 확인하지 못했어요")).toBe(state === "조회 실패");

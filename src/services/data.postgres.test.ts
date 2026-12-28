@@ -89,12 +89,12 @@ it("처리 중에는 종류가 달라도 막고 다른 계정의 작업은 독�
   expect(await sql("select kind, status from ai_attempts")).toEqual([{ kind: "insight", status: "processing" }]);
 });
 
-it("실패는 성공 횟수를 쓰지 않고 무료 1회·프로 5회 및 하향 전환 한도를 적용한다", async () => {
+it("실패는 성공 횟수를 쓰지 않고 무료 2회·프로 5회 및 하향 전환 한도를 적용한다", async () => {
   const failed = await attempt("upload", "free");
   await db.query("update ai_attempts set status = 'failed' where id = $1", [failed]);
-  await replace(await attempt("upload", "free"));
+  for (let i = 0; i < 2; i++) await replace(await attempt("upload", "free"));
   expect(await start("upload", "free")).toMatchObject({ status: "usage_limit" });
-  for (let i = 0; i < 4; i++) await replace(await attempt());
+  for (let i = 0; i < 3; i++) await replace(await attempt());
   expect(await start()).toMatchObject({ status: "usage_limit" });
   expect(await start("upload", "free")).toMatchObject({ status: "usage_limit" });
   expect(await amounts()).toEqual([{ amount_krw: 100 }, { amount_krw: 1500 }, { amount_krw: 3000 }]);
@@ -173,7 +173,7 @@ it("교체 범위는 같은 카드와 양끝 포함 기간이며 잘못된 새 �
 });
 
 it.each(["upload", "insight"])("전체 삭제는 완료 결과를 지우고 처리 중인 %s 결과의 재등장을 막는다", async kind => {
-  await replace(await attempt("upload", "free"));
+  for (let i = 0; i < 2; i++) await replace(await attempt("upload", "free"));
   await save(await attempt("insight"));
   const pending = await attempt(kind);
   await db.exec(session(b, serverKey));
@@ -188,7 +188,7 @@ it.each(["upload", "insight"])("전체 삭제는 완료 결과를 지우고 처�
   expect(await sql("select * from insights")).toEqual([]);
   expect(await start("upload", "free")).toMatchObject({ status: "usage_limit" });
   expect(await sql("select status from ai_attempts order by started_at")).toEqual([
-    { status: "succeeded" }, { status: "succeeded" }, { status: "failed" },
+    { status: "succeeded" }, { status: "succeeded" }, { status: "succeeded" }, { status: "failed" },
   ]);
   await db.exec(session(b, serverKey));
   expect(await amounts()).toHaveLength(3);

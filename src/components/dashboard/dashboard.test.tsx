@@ -21,7 +21,7 @@ it("선택한 달과 비교, 집계, 남은 횟수, 초기화 날짜를 알려�
     "결제 1,284,300원",
     "환불 −50,000원",
     "142건",
-    "이번 달 1회 남음",
+    "이번 달 2회 남음",
     "2027년 1월 1일",
     'aria-current="page"',
     "7월–9월 · 프로",
@@ -91,4 +91,14 @@ it("회원 대시보드에서만 남은 월 요약 횟수를 사용해 생성하
   expect(render(saved)).toContain("요약 다시 만들기");
   expect(render(saved, "pro")).not.toContain("요약 다시 만들기");
   expect(render({ ...saved, insight: null })).toMatch(/<button(?![^>]*disabled)[^>]*>요약 만들기<\/button>/);
+});
+
+it("달력을 보여주고 한 종류만 올린 회원에게 다른 명세서를 권한다", () => {
+  const view = sampleDashboard("free");
+  const only = (account: boolean) => ({ ...view, calendar: view.calendar.filter(row => row.source.startsWith("계좌 · ") === account) });
+  expect(render(view)).toContain("날짜별 지출");
+  expect(render(view)).not.toMatch(/통장 파일도|카드 파일도/);
+  expect(render(only(false))).toContain("통장 파일도");
+  expect(render(only(true))).toContain("카드 파일도");
+  expect(render(only(false), "free")).not.toContain("통장 파일도");
 });

@@ -1,6 +1,8 @@
 import type { DashboardView, Insight, Plan } from "@/types/dashboard";
 import type { ClassifiedTransaction } from "@/types/transaction";
+import { monthEntries } from "./calendar";
 import { detectFindings } from "./detection";
+import { UPLOAD_LIMITS } from "./plans";
 import { compareMonth, monthlyTrend, shiftMonth, summarizeMonth } from "./stats";
 
 interface DashboardOptions {
@@ -33,6 +35,8 @@ export function buildDashboardView(
     month, months, trend,
     ...summarizeMonth(transactions, month),
     comparison: shiftMonth(month, -1) >= oldestVisible ? compareMonth(transactions, month, today) : null,
+    calendar: monthEntries(transactions, month),
+    uploadQuota: { used: uploadUsed, limit: UPLOAD_LIMITS[plan] },
     resetsOn: `${shiftMonth(today.slice(0, 7), 1)}-01`,
   };
 
@@ -41,13 +45,11 @@ export function buildDashboardView(
     return {
       ...base, plan, lockedMonths: allMonths.filter(row => row.month < oldestVisible).map(row => row.month),
       detection: { count: recent.length, revealed: recent[0] ?? null, findings: null },
-      uploadQuota: { used: uploadUsed, limit: 1 },
       insight: null, insightQuota: null,
     };
   }
   return {
     ...base, plan, detection: { count: findings.length, findings },
-    uploadQuota: { used: uploadUsed, limit: 5 },
     insightQuota: { used: insightUsed, limit: 5 },
     insight: insights.find(item => item.month === month) ?? null,
   };

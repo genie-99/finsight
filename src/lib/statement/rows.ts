@@ -1,7 +1,7 @@
 import { maskSensitiveNumbers } from "../masking";
 import { transactionSchema, type Transaction } from "../../types/transaction";
 import {
-  describeRefund, describeWithdrawal, TRANSFER_LABEL, type AccountExclusion, type AccountText,
+  cardIssuer, describeRefund, describeWithdrawal, TRANSFER_LABEL, type AccountExclusion, type AccountText,
 } from "./account";
 import { BILLING, isKrwHeader, normalize, type AccountColumns, type Header, type SheetRow, type StatementMapping } from "./columns";
 import { LIMIT_MESSAGE } from "./read";
@@ -16,7 +16,7 @@ export interface StatementPreview {
   suggestedPeriod: StatementPeriod | null;
   /** 카드 파일이면 null이다. transactions에는 기본으로 포함하는 거래만 담는다. */
   account: {
-    entries: { row: number; transaction: Transaction; excluded: AccountExclusion | null }[];
+    entries: { row: number; transaction: Transaction; excluded: AccountExclusion | null; issuer?: string }[];
     depositCount: number;
   } | null;
 }
@@ -324,10 +324,14 @@ export function readAccountRows(
     const currency = value(header.currency);
     if (!blank(currency) && !/^(KRW|원|원화|대한민국원|₩)$/i.test(currency)) error("원화 거래금액을 확인해 주세요.");
     else if (!date) error(BAD_DATE);
-    else account.entries.push({
-      row: row.number, excluded: result.excluded,
-      transaction: { occurredOn: date, merchant: result.merchant, amountKrw: amount },
-    });
+    else {
+      // 카드사 이름은 확인 화면의 안내에만 쓴다. 거래에는 넣지 않는다.
+      const issuer = amount > 0 ? cardIssuer(text) : null;
+      account.entries.push({
+        row: row.number, excluded: result.excluded, ...(issuer && { issuer }),
+        transaction: { occurredOn: date, merchant: result.merchant, amountKrw: amount },
+      });
+    }
   }
   if (candidates && !directed) {
     throw new Error("입금과 출금을 구분할 수 없어요. 입금액과 출금액이 따로 표시된 명세서를 올려주세요.");

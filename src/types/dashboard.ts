@@ -1,4 +1,4 @@
-import type { Category, SubscriptionKind } from "./transaction";
+import type { Category, ClassifiedTransaction, SubscriptionKind } from "./transaction";
 
 export type Plan = "free" | "pro";
 
@@ -33,6 +33,8 @@ export interface Quota {
   limit: number;
 }
 
+export type CalendarEntry = Omit<ClassifiedTransaction, "subscriptionKind">;
+
 interface DashboardViewBase {
   month: string;
   months: string[];
@@ -40,6 +42,8 @@ interface DashboardViewBase {
   comparison: { previousMonth: string; diffKrw: number; untilDay: number | null } | null;
   categories: { category: Category; totalKrw: number; share: number | null }[];
   trend: { month: string; totalKrw: number }[];
+  /** 고른 달의 거래 */
+  calendar: CalendarEntry[];
   uploadQuota: Quota;
   resetsOn: string;
 }

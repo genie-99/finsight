@@ -6,6 +6,7 @@ import { PageBar } from "@/components/ui/page-bar";
 import { TopNav } from "@/components/ui/top-nav";
 import { MemberUpload, UploadWorkflow } from "@/components/upload/upload-workflow";
 import { formatDate } from "@/lib/format";
+import { UPLOAD_LIMITS } from "@/lib/plans";
 import { shiftMonth } from "@/lib/stats";
 import { getMemberPageAccess, type MemberSession } from "@/services/auth";
 import { classificationMethod, classificationNotice } from "@/services/ai";
@@ -43,7 +44,7 @@ async function memberForm(member: MemberSession) {
   }
   const now = new Date();
   const usage = await readMonthlyUsage(member, now);
-  const remaining = Math.max(0, (plan === "pro" ? 5 : 1) - usage.uploadUsed);
+  const remaining = Math.max(0, UPLOAD_LIMITS[plan] - usage.uploadUsed);
   if (!remaining) {
     const month = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(now).slice(0, 7);
     const resets = formatDate(shiftMonth(month, 1) + "-01");

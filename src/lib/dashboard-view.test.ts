@@ -27,12 +27,14 @@ describe("요금제별 대시보드", () => {
         months: ["2026-11", "2026-12"], lockedMonths: ["2026-10"],
         trend: [{ month: "2026-11", totalKrw: 40_000 }, { month: "2026-12", totalKrw: 40_000 }],
         detection: { count: 2, revealed: { merchant: "공개가게", amountKrw: 20_000 }, findings: null },
-        insight: null, insightQuota: null, uploadQuota: { used: 4, limit: 1 }, resetsOn: "2027-01-01",
+        insight: null, insightQuota: null, uploadQuota: { used: 4, limit: 2 }, resetsOn: "2027-01-01",
       });
       if (month === "2026-11") expect(view?.comparison).toBeNull();
-      for (const hidden of ["잠긴가게", "비공개가게", "프로 전용 요약", "99999", "테스트용 별칭"]) {
-        expect(JSON.stringify(view)).not.toContain(hidden);
-      }
+      // 볼 수 있는 달의 본인 거래는 달력에 나오지만, 탐지 상세와 잠긴 달은 보내지 않는다.
+      for (const hidden of ["잠긴가게", "프로 전용 요약", "99999"]) expect(JSON.stringify(view)).not.toContain(hidden);
+      expect(JSON.stringify(view?.detection)).not.toContain("비공개가게");
+      expect(view?.calendar.every(row => row.occurredOn.startsWith(view.month))).toBe(true);
+      expect(view?.calendar.reduce((sum, row) => sum + row.amountKrw, 0)).toBe(view?.net.totalKrw);
     }
   });
 

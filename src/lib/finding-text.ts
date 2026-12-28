@@ -1,6 +1,13 @@
 import type { Finding } from "@/types/dashboard";
 import { formatKrw } from "./format";
 
+export const findingLabels: Record<Finding["reason"], string> = {
+  duplicate_kind: "겹치는 구독",
+  price_increase: "구독 요금 인상",
+  duplicate_charge: "같은 금액 결제",
+  unusually_large: "평소보다 큰 결제",
+};
+
 export function findingText(finding: Finding): string {
   switch (finding.reason) {
     case "duplicate_kind":

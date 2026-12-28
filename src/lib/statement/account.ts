@@ -39,6 +39,27 @@ function isCardBill(fields: string[]): boolean {
   );
 }
 
+const ISSUER_NAMES: [RegExp, string][] = [
+  [/신한/, "신한카드"], [/삼성/, "삼성카드"], [/현대/, "현대카드"], [/국민|KB/i, "KB국민카드"], [/우리/, "우리카드"],
+  [/하나/, "하나카드"], [/롯데/, "롯데카드"], [/비씨|BC/i, "BC카드"], [/농협|NH/i, "NH농협카드"], [/씨티/, "씨티카드"],
+];
+
+export function issuerIn(text: string): string | null {
+  return ISSUER_NAMES.find(([pattern]) => pattern.test(text))?.[1] ?? null;
+}
+
+/** 카드사로 나간 출금이면 미리 정한 카드사 이름만 돌려준다. 원문은 돌려주지 않는다. */
+export function cardIssuer({ type, description, counterpart }: AccountText): string | null {
+  const fields = [type, description, counterpart].map(compact);
+  if (DEBIT.test(fields[0])) return null;
+  const bill = isCardBill(fields);
+  for (const field of fields) {
+    const match = ISSUER.exec(field)?.[0];
+    if (match && (bill || field.replace(/\(주\)|주식회사/g, "") === match)) return issuerIn(match);
+  }
+  return null;
+}
+
 // 은행에 따라 내용에 거래 방식만 쓰고 상대 열에 가맹점을 적는다.
 function paymentName({ type, description, counterpart }: AccountText): string {
   const key = compact(description);
