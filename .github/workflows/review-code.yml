@@ -1,0 +1,180 @@
+# PR을 열면 /review-code를 실행해 결과를 PR에 올리고, 심각도에 따라 처리한다.
+#   지적이 없거나 Nit만 있음 → 병합 / Minor까지 있음 → 승인만 / Critical·Major가 있음 → 둘 다 안 함
+# 규칙은 scripts/review_gate.py에 있다. AI는 개수만 세고 승인과 병합은 gate job이 한다.
+# 저장소가 공개라서 실행 로그도 공개된다. show_full_output을 켜지 않는다.
+name: AI 코드 리뷰
+
+on:
+  # pull_request_target으로 바꾸지 않는다. 남이 보낸 코드에 비밀 키가 노출된다.
+  pull_request:
+    types: [opened, ready_for_review]
+  # 고친 뒤 다시 볼 때는 Actions 탭에서 PR 번호를 넣어 직접 실행한다.
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: 리뷰할 PR 번호
+        type: number
+        required: true
+
+concurrency:
+  group: review-code-${{ github.event.pull_request.number || inputs.pr }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (!github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.type != 'Bot')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+    outputs:
+      sha: ${{ steps.before.outputs.sha }}
+      # 리뷰가 PR에 올라간 것을 확인했을 때만 넘긴다. 비어 있으면 gate가 막는다.
+      result: ${{ steps.posted.outcome == 'success' && steps.claude.outputs.structured_output || '' }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number || inputs.pr }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: 포크에서 온 PR이면 멈추기
+        id: before
+        run: |
+          fork=$(gh pr view "$PR" --json isCrossRepository --jq .isCrossRepository)
+          if [ "$fork" != "false" ]; then
+            echo "::error::포크에서 온 PR은 리뷰하지 않습니다."
+            exit 1
+          fi
+          echo "started=$(date -u +%FT%TZ)" >> "$GITHUB_OUTPUT"
+          sha=$(gh pr view "$PR" --json headRefOid --jq .headRefOid)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - id: claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: /review-code ${{ github.event.pull_request.number || inputs.pr }} --comment
+          # 저장소의 Stop 훅(lint, build, test)은 리뷰에 필요 없다.
+          settings: '{"disableAllHooks": true}'
+          claude_args: >-
+            --permission-mode default
+            --allowedTools "Bash,Read,Grep,Glob,Agent,Skill,Workflow"
+            --disallowedTools "Edit,Write,NotebookEdit"
+            --add-dir /tmp
+            --json-schema '{"type":"object","additionalProperties":false,"required":["critical","major","minor","nit","failed_dimensions"],"properties":{"critical":{"type":"integer","minimum":0},"major":{"type":"integer","minimum":0},"minor":{"type":"integer","minimum":0},"nit":{"type":"integer","minimum":0},"failed_dimensions":{"type":"integer","minimum":0}}}'
+
+      - name: 리뷰가 올라갔는지 확인하기
+        id: posted
+        env:
+          STARTED: ${{ steps.before.outputs.started }}
+          SHA: ${{ steps.before.outputs.sha }}
+        run: |
+          url=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and .submitted_at >= \"$STARTED\" and .commit_id == \"$SHA\") | .html_url")
+          if [ -z "$url" ]; then
+            echo "::error::리뷰가 PR에 올라가지 않았습니다. 통과한 것이 아닙니다."
+            exit 1
+          fi
+          echo "$url"
+
+  # PR의 코드를 실행하므로 읽기 권한만 준다.
+  checks:
+    needs: review
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.review.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npm run test
+
+  # 쓰기 권한이 있으므로 PR의 코드를 받거나 실행하지 않는다.
+  gate:
+    needs: [review, checks]
+    # 앞 job이 실패해도 돌아서 커밋에 실패 표시를 남긴다. 리뷰 대상이 아니면 sha가 비어 건너뛴다.
+    if: ${{ !cancelled() && needs.review.outputs.sha != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      statuses: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number || inputs.pr }}
+      SHA: ${{ needs.review.outputs.sha }}
+    steps:
+      # PR이 판정 규칙을 바꿔 스스로 통과하지 못하게 main의 스크립트를 쓴다.
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: 판정하기
+        id: decide
+        env:
+          RESULT: ${{ needs.review.outputs.result }}
+          CHECKS: ${{ needs.checks.result }}
+        run: python3 scripts/review_gate.py | tee -a "$GITHUB_OUTPUT"
+
+      # main의 필수 검사로 지정할 이름은 review-gate다.
+      # 판정이 실패해도 이 표시는 남긴다. merge와 approve가 아니면 모두 실패다.
+      - name: 커밋에 판정 표시하기
+        if: ${{ !cancelled() }}
+        env:
+          ACTION: ${{ steps.decide.outputs.action }}
+          REASON: ${{ steps.decide.outputs.reason }}
+        run: |
+          case "$ACTION" in
+            merge | approve) state=success ;;
+            *) state=failure ;;
+          esac
+          gh api "repos/$GH_REPO/statuses/$SHA" --silent \
+            -f state="$state" -f context=review-gate \
+            -f description="${REASON:-판정하지 못함}" \
+            -f target_url="$GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
+
+      - name: 막기
+        if: ${{ !cancelled() && steps.decide.outputs.action != 'merge' && steps.decide.outputs.action != 'approve' }}
+        env:
+          REASON: ${{ steps.decide.outputs.reason }}
+        run: |
+          # 이전 리뷰에서 남긴 승인이 있으면 거둔다.
+          ids=$(gh api --paginate "repos/$GH_REPO/pulls/$PR/reviews" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and .state == "APPROVED") | .id')
+          for id in $ids; do
+            gh api -X PUT "repos/$GH_REPO/pulls/$PR/reviews/$id/dismissals" --silent \
+              -f event=DISMISS -f message="다시 리뷰한 결과 승인 조건을 채우지 못했습니다."
+          done
+          echo "::error::승인과 병합을 하지 않습니다. ${REASON:-판정하지 못함}"
+          exit 1
+
+      - name: 승인하기
+        if: steps.decide.outputs.action == 'approve'
+        env:
+          REASON: ${{ steps.decide.outputs.reason }}
+        run: |
+          gh api "repos/$GH_REPO/pulls/$PR/reviews" --silent \
+            -f event=APPROVE -f commit_id="$SHA" \
+            -f body="자동 승인: $REASON. 병합은 사람이 합니다."
+
+      - name: 병합하기
+        if: steps.decide.outputs.action == 'merge'
+        # 리뷰한 뒤 새 커밋이 올라왔으면 병합하지 않는다.
+        run: gh pr merge "$PR" --merge --match-head-commit "$SHA"
