@@ -219,3 +219,4 @@ step 0·1은 Codex가, step 2~6은 사용자 요청으로 Claude가 구현했다
 - Vercel은 새 프로젝트의 첫 배포를 항상 운영 배포로 올리고, 운영 주소는 기본으로 공개된다. 그래서 첫 배포는 "준비 중" 빈 화면으로 하고 mock은 그다음 미리보기로 올린다.
 - 사용자가 할 일: 처음 한 번 `vercel login`, 키는 Vercel에 직접 입력
 - GitHub 푸시는 배포와 별개이고, 하기 전에 확인받는다.
+- PR을 열면 GitHub Actions가 리뷰하고 심각도에 따라 병합하거나 승인한다. 규칙은 `.claude/skills/review-code/criteria.md`의 "판정"에 있다. 고친 뒤 다시 리뷰하려면 Actions 탭에서 PR 번호를 넣어 실행한다.
