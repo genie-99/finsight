@@ -26,6 +26,14 @@
 
 이번 변경 전부터 있던 문제는 집계와 판정에 넣지 않는다.
 
+GitHub Actions에서는 집계에 따라 PR을 자동으로 처리한다. 규칙을 바꿀 때는 `scripts/review_gate.py`와 이 표를 함께 고친다.
+
+| 집계 | 처리 |
+|---|---|
+| 지적이 없거나 Nit만 있음 | 병합 |
+| Minor가 있고 Critical·Major는 없음 | 승인만. 병합은 사람이 한다 |
+| Critical이나 Major가 있음, 검토하지 못한 차원이 있음, lint·build·test 실패 | 승인도 병합도 하지 않음 |
+
 ## 1층: PR 전체 요약 (1개)
 
 ```
